@@ -285,11 +285,13 @@ const NP_MIN = 8, NP_MAX = 10; // defaults; the user can set another band per cl
 // minimum 8%; the upper end is 10% when left to the app, rises to the target the user enters, and never goes beyond 50% of turnover
 const NP_CAP = 50;
 // the net profit asked for, as a percentage: from the amount in rupees when that is given (it wins), else from the percentage; '' when neither is given
+// top of the range the tool picks from when no target is given: the user's own scale (say 15 to 20) when a maximum is set, else 10
+function npPickTop(c) { const b = npBand(c); return blank((c.assum || {}).npMax) ? Math.max(b[0], Math.min(b[1], NP_MAX)) : b[1]; }
 function npAsk(c) { const a = (c.synth || {}).a || {}, n = natureOf(c), t = (+a.sales || 0) + (n === 'S' || n === 'A' ? 0 : +a.service || 0); if (!blank(a.npAmt) && t > 0) return (+a.npAmt || 0) / t * 100; return blank(a.np) ? '' : +a.np || 0; }
 function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' ? +npAsk(c) || 0 : 0, lo = Math.min(NP_CAP, blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0)), hi = Math.min(NP_CAP, blank(A.npMax) ? Math.max(NP_MAX, lo, t) : +A.npMax || 0); return [lo, Math.max(lo, hi)]; }
 // the net profit band is kept only for a proprietorship; firms, companies and associations take the figure entered or the industry norm
 const bandOn = c => natureOf(c) !== 'A' && statusOf(c) === 'proprietorship';
-function npTarget(c) { const s = c.synth || {}, ask = npAsk(c), ind = getInd(c); if (!bandOn(c)) return ask === '' ? ind.np : Math.round(ask * 100) / 100; const [lo, hi] = npBand(c), v = ask === '' ? lo + (Math.max(lo, Math.min(hi, NP_MAX)) - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : ask; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
+function npTarget(c) { const s = c.synth || {}, ask = npAsk(c), ind = getInd(c); if (!bandOn(c)) return ask === '' ? ind.np : Math.round(ask * 100) / 100; const [lo, hi] = npBand(c), v = ask === '' ? lo + (npPickTop(c) - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : ask; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
 // provisional = 1 April up to the last completed month-end (4 Dec 2026 -> 30 Nov 2026 = 8 months), unless the user fixes the months
 // months of the provisional year that are complete today (1 to 12); 12 when that year is over or has not begun
 function provDone(c) { const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
