@@ -1,10 +1,10 @@
 # Review prompt for Gemini
 
-Paste everything below the line into Gemini, and attach the project files (`index.html`, the six files in `js/`, and `FinSuite_Export.tdl`) together with the output you want judged: one exported Excel workbook, the PDF printed from the Statements screen, and two or three screenshots of the application. The `lib/` folder holds third-party libraries and does not need review.
+Paste everything below the line into Gemini, and attach the project files (`index.html`, the six files in `js/`, and `FinDesk_Export.tdl`) together with the output you want judged: one exported Excel workbook, the PDF printed from the Statements screen, and two or three screenshots of the application. The `lib/` folder holds third-party libraries and does not need review.
 
 ---
 
-You are reviewing **FinSuite**, an offline, single-folder HTML/JavaScript application used in an Indian Chartered Accountant's practice. Act as two reviewers at once: a senior practising CA who prepares financial statements, CMA data and project reports for bank loans, and a senior front-end engineer. Read all the attached code and open every attached output file before answering. I want scope for improvement and concrete suggestions, not a summary of what the code does.
+You are reviewing **Fin Desk**, an offline, single-folder HTML/JavaScript application used in an Indian Chartered Accountant's practice. Act as two reviewers at once: a senior practising CA who prepares financial statements, CMA data and project reports for bank loans, and a senior front-end engineer. Read all the attached code and open every attached output file before answering. I want scope for improvement and concrete suggestions, not a summary of what the code does.
 
 ## What the application does
 
@@ -37,7 +37,7 @@ You are reviewing **FinSuite**, an offline, single-folder HTML/JavaScript applic
 **B. Data intake**
 - Review the parsers in `ingest.js` for bank statements, GSTR-3B, cash and credit ledgers, challans, AIS and loan statements. Which real-world formats will break them? Which Indian banks' statement layouts are likely unhandled?
 - Review the transaction classifier (rules plus Naive Bayes). What narrations will it misclassify, and how would you improve it without any online service?
-- Review `FinSuite_Export.tdl`. It has not been run in TallyPrime. Find syntax or logic errors and give a corrected version.
+- Review `FinDesk_Export.tdl`. It has not been run in TallyPrime. Find syntax or logic errors and give a corrected version.
 
 **C. Code quality and bugs**
 - Find actual bugs: wrong results, crashes, edge cases (zero sales, losses, negative capital, a loan starting mid-year, no fixed assets, a partner joining or leaving, a first-year business).

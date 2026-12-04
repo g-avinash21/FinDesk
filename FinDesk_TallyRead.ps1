@@ -1,11 +1,11 @@
-# FinSuite_TallyRead.ps1 : reads ledger balances from TallyPrime without any screen, in small steps.
+# FinDesk_TallyRead.ps1 : reads ledger balances from TallyPrime without any screen, in small steps.
 #
-#   powershell -ExecutionPolicy Bypass -File FinSuite_TallyRead.ps1 -FY 2025-26
+#   powershell -ExecutionPolicy Bypass -File FinDesk_TallyRead.ps1 -FY 2025-26
 #
 # It only READS. Nothing is created, altered or deleted in TallyPrime.
 # TallyPrime must be open with the company loaded (F1 Help > Settings > Connectivity: acts as Server/Both, port 9000).
-# Result:  FinSuite_Export.txt  (drop it on FinSuite > More > Data intake)
-#          FinSuite_TallyRead.log  (what was asked, how long each step took; no amounts)
+# Result:  FinDesk_Export.txt  (drop it on FinDesk > More > Data intake)
+#          FinDesk_TallyRead.log  (what was asked, how long each step took; no amounts)
 #
 # Why small steps: asking TallyPrime for every ledger balance in one request can freeze it on a large company.
 # Here each request covers one primary group, has its own time limit, and the script stops at the first step
@@ -22,8 +22,8 @@ $ErrorActionPreference = 'Stop'
 if ($FY -notmatch '^(\d{4})-(\d{2})$') { Write-Output 'FY must look like 2025-26'; exit 2 }
 $y0 = [int]$Matches[1]; $from = "01-Apr-$y0"; $to = "31-Mar-$($y0 + 1)"   # TallyPrime applies the period only when the dates are sent as TYPE="Date"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-if (-not $Out) { $Out = Join-Path $here 'FinSuite_Export.txt' }
-$logFile = Join-Path (Split-Path -Parent $Out) 'FinSuite_TallyRead.log'
+if (-not $Out) { $Out = Join-Path $here 'FinDesk_Export.txt' }
+$logFile = Join-Path (Split-Path -Parent $Out) 'FinDesk_TallyRead.log'
 $utf8 = New-Object Text.UTF8Encoding($false)
 $log = New-Object Collections.Generic.List[string]
 function Add-Log([string]$s) { $line = (Get-Date).ToString('HH:mm:ss') + '  ' + $s; $log.Add($line); Write-Output $line }
@@ -55,7 +55,7 @@ function Split-Amount([string]$s) {
 }
 function Stop-Run([string]$why, [int]$code) { Add-Log "STOPPED: $why"; Save-Log; exit $code }
 
-Add-Log "FinSuite Tally reader. Period 01-04-$y0 to 31-03-$($y0 + 1). Port $Port. Read-only."
+Add-Log "FinDesk Tally reader. Period 01-04-$y0 to 31-03-$($y0 + 1). Port $Port. Read-only."
 
 # step 1: is TallyPrime answering at all
 try { $ping = Invoke-WebRequest -Uri "http://127.0.0.1:$Port/" -UseBasicParsing -TimeoutSec 8 } catch { Stop-Run "TallyPrime is not answering on port $Port. Open TallyPrime with the company loaded and check F1 > Settings > Connectivity." 3 }
@@ -121,7 +121,7 @@ if ($total -eq 0) { Stop-Run 'No ledgers were returned.' 6 }
 if (-not $NoStock) {
   $sw = [Diagnostics.Stopwatch]::StartNew()
   $txt = Send-Tally (New-Request 'FSStock' '<COLLECTION NAME="FSStock" ISMODIFY="No"><TYPE>Stock Item</TYPE><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>OpeningValue</NATIVEMETHOD><NATIVEMETHOD>ClosingValue</NATIVEMETHOD></COLLECTION>' $co) $StepSeconds
-  if ($null -eq $txt) { Add-Log "Step 5 skipped: stock items did not answer in $StepSeconds seconds. Enter opening and closing stock in FinSuite by hand. Wait for TallyPrime to respond again before using it." }
+  if ($null -eq $txt) { Add-Log "Step 5 skipped: stock items did not answer in $StepSeconds seconds. Enter opening and closing stock in FinDesk by hand. Wait for TallyPrime to respond again before using it." }
   else { try { $sx = Read-Xml $txt; $so = 0.0; $sc = 0.0; $k = 0
       foreach ($s in $sx.SelectNodes('//STOCKITEM')) { $so += [double](Split-Amount (Node-Text $s 'OPENINGVALUE'))[0]; $sc += [double](Split-Amount (Node-Text $s 'CLOSINGVALUE'))[0]; $k++ }
       $inv = [Globalization.CultureInfo]::InvariantCulture; if ($k) { $lines.Add('S|' + $so.ToString('0.00', $inv) + '|' + $sc.ToString('0.00', $inv)) }

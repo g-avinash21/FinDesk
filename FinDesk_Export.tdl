@@ -1,18 +1,18 @@
-;; FinSuite_Export.tdl
+;; FinDesk_Export.tdl
 ;; Adds "Export for Financial Suite" to Gateway of Tally (TallyPrime).
 ;; It only READS data: it writes ledger opening/closing balances and stock values
-;; for the CURRENT PERIOD to FinSuite_Export.txt in the Tally application folder.
+;; for the CURRENT PERIOD to FinDesk_Export.txt in the Tally application folder.
 ;;
 ;; Before running: press Alt+F2 at Gateway of Tally and set the period to the
 ;; financial year you are working on (for example 1-4-2025 to 31-3-2026).
 ;;
 ;; To load: F1 (Help) > TDLs & Add-Ons > F4 (Manage Local TDLs) > Load TDL files on startup: Yes
 ;;          > give the full path of this file.
-;; Then: Gateway of Tally > Export for Financial Suite, and drop FinSuite_Export.txt
-;;       into the Data Intake tab of FinSuite.
+;; Then: Gateway of Tally > Export for Financial Suite, and drop FinDesk_Export.txt
+;;       into the Data Intake tab of FinDesk.
 ;;
 ;; Stock values come from the Stock-in-Hand group. If the company keeps inventory
-;; without "Integrate Accounts with Inventory", they may export as 0: enter stock in FinSuite.
+;; without "Integrate Accounts with Inventory", they may export as 0: enter stock in FinDesk.
 ;;
 ;; File layout (pipe separated):
 ;;   C|company name
@@ -21,9 +21,9 @@
 ;;   L|ledger|parent group|primary group|opening amount|Dr or Cr|closing amount|Dr or Cr
 
 [#Menu: Gateway of Tally]
-    Add : Key Item : At End : "Export for Financial Suite" : X : Call : FinSuiteExport
+    Add : Key Item : At End : "Export for Financial Suite" : X : Call : FinDeskExport
 
-[Collection: FinSuiteLedgers]
+[Collection: FinDeskLedgers]
     Type  : Ledger
     Fetch : Name, Parent, _PrimaryGroup, OpeningBalance, ClosingBalance
 
@@ -36,17 +36,17 @@
     FSStkOp  : $$String:($$Number:$OpeningBalance:Group:"Stock-in-Hand")
     FSStkCl  : $$String:($$Number:$ClosingBalance:Group:"Stock-in-Hand")
 
-[Function: FinSuiteExport]
+[Function: FinDeskExport]
     Variable : vCount : Number
     00 : SET             : vCount : 0
-    10 : OPEN FILE       : "FinSuite_Export.txt" : Text : Write
+    10 : OPEN FILE       : "FinDesk_Export.txt" : Text : Write
     20 : TRUNCATE FILE
     30 : WRITE FILE LINE : "C|" + ##SVCurrentCompany
     40 : WRITE FILE LINE : "P|" + $$String:##SVFromDate + "|" + $$String:##SVToDate
     50 : WRITE FILE LINE : "S|" + @@FSStkOp + "|" + @@FSStkCl
-    60 : WALK COLLECTION : FinSuiteLedgers
+    60 : WALK COLLECTION : FinDeskLedgers
     70 :     WRITE FILE LINE : "L|" + $Name + "|" + $Parent + "|" + @@FSPrimary + "|" + @@FSOpAmt + "|" + @@FSOpSide + "|" + @@FSClAmt + "|" + @@FSClSide
     80 :     INCREMENT : vCount
     90 : END WALK
     100: CLOSE TARGET FILE
-    110: MSG BOX : "Financial Suite" : $$String:##vCount + " ledgers written to FinSuite_Export.txt (period " + $$String:##SVFromDate + " to " + $$String:##SVToDate + ")"
+    110: MSG BOX : "Financial Suite" : $$String:##vCount + " ledgers written to FinDesk_Export.txt (period " + $$String:##SVFromDate + " to " + $$String:##SVToDate + ")"

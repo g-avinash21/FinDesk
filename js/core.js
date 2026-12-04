@@ -1,4 +1,4 @@
-/* FinSuite core: deterministic accounting engine (no UI). All amounts in rupees. */
+/* Fin Desk core: deterministic accounting engine (no UI). All amounts in rupees. */
 'use strict';
 const R = x => Math.round(+x || 0), r2 = x => Math.round((+x || 0) * 100) / 100;
 const sum = a => a.reduce((s, x) => s + Math.round((+x || 0) * 100), 0) / 100;

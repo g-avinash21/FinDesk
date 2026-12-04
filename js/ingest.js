@@ -1,4 +1,4 @@
-/* FinSuite intake: file reading, statutory-document parsers, bank narration classifier, Tally import */
+/* Fin Desk intake: file reading, statutory-document parsers, bank narration classifier, Tally import */
 'use strict';
 /* ---------- low-level readers ---------- */
 const readBuf = f => f.data ? Promise.resolve(f.data) : f.arrayBuffer().then(b => new Uint8Array(b));
@@ -257,8 +257,8 @@ function parseTallyExport(text) { // pipe file written by the TDL: L|name|parent
     else if (p[0] === 'L' && p.length >= 8) led.push({ name: p[1], parent: p[2], primary: p[3], grp: p[8] || '', open: Math.abs(num(p[4])) * (/cr/i.test(p[5]) ? -1 : 1), close: Math.abs(num(p[6])) * (/cr/i.test(p[7]) ? -1 : 1) }); });
   return { led, stock, co };
 }
-/* ---------- TallyPrime through the local bridge (FinSuite Auto) ----------
-   GET /api/ping, POST /api/tally, optional X-Tally-Port; FinSuite only reads. */
+/* ---------- TallyPrime through the local bridge (Fin Desk Auto) ----------
+   GET /api/ping, POST /api/tally, optional X-Tally-Port; Fin Desk only reads. */
 function bridgeCfg() { let u, p; try { u = localStorage.getItem('finsuite.bridge'); p = localStorage.getItem('finsuite.tallyPort'); } catch (e) { } return { url: (u || 'http://127.0.0.1:9190').trim().replace(/\/+$/, ''), port: String(parseInt(p, 10) || 9000) }; }
 // every call has a time limit, so a busy TallyPrime can never hang the app
 async function tFetch(url, opt, ms) { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms); try { return await fetch(url, Object.assign({ signal: ac.signal }, opt)); } catch (e) { throw new Error(e.name === 'AbortError' ? 'TallyPrime did not answer in ' + Math.round(ms / 1000) + ' seconds (it may be busy or showing a message; check its window and try again)' : e.message); } finally { clearTimeout(tm); } }
@@ -310,7 +310,7 @@ async function ingestFile(c, f, log) {
   } catch (e) { log.push({ name, note: 'could not read: ' + (e.message || e) }); return; }
   if (ext === 'json') { let j; try { j = JSON.parse(text); } catch (e) { log.push({ name, note: /_AIS_/i.test(name) ? 'AIS JSON from the portal is encrypted and cannot be read offline — upload the AIS PDF instead' : 'not valid JSON' }); return; }
     if (j.sup_details || j.itc_elg) { const o = parse3B(null, j); addDoc('gstr3b', 'GSTR-3B ' + o.period, [F('period', 'Return period', o.period, 't'), F('taxable', 'Outward supplies (taxable value)', o.taxable), F('rcm', 'Inward supplies under RCM', o.rcm), F('itc', 'Net ITC availed', o.itc), F('inelig', 'Ineligible / written-off ITC', o.inelig), F('interest', 'Interest (Table 5.1)', o.interest), F('lateFee', 'Late fee (Table 5.1)', o.lateFee)]); }
-    else if (j.finsuite && j.client) log.push({ name, note: 'FinSuite backup — use Restore on the Setup tab' }); else log.push({ name, note: 'JSON not recognised' }); return; }
+    else if (j.finsuite && j.client) log.push({ name, note: 'Fin Desk backup — use Restore on the Setup tab' }); else log.push({ name, note: 'JSON not recognised' }); return; }
   if (/^C\|.*\n?/.test(text) && /\nL\|/.test(text)) { const t = parseTallyExport(text); addDoc('tally', 'Tally export — ' + t.led.length + ' ledgers' + (t.co ? ' (' + t.co + ')' : ''), [F('n', 'Ledgers read', t.led.length, 't')], { led: t.led, stock: t.stock }); return; }
   const head = lines.slice(0, 40).join(' ');
   if (/Electronic Cash Ledger/i.test(head) || /Electronic Credit Ledger/i.test(head)) { const cash = /Electronic Cash Ledger/i.test(head), o = parseCashLedger(ext === 'csv' ? rows.map(r => r.join(' , ')) : lines);

@@ -1,7 +1,7 @@
 _test/
 *.xlsx
 *.pdf
-FinSuite_Export.txt
+FinDesk_Export.txt
 Thumbs.db
 .claude/
-FinSuite_TallyRead.log
+FinDesk_TallyRead.log

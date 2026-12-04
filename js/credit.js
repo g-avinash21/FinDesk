@@ -1,4 +1,4 @@
-/* FinSuite credit engine: schemes, project cost & means of finance, bank-norm optimiser, stress test */
+/* Fin Desk credit engine: schemes, project cost & means of finance, bank-norm optimiser, stress test */
 'use strict';
 const SCHEMES = {
   general: { n: 'General MSME Bank Loan', margin: 25, wcMargin: 25, note: 'Standard bank margin: 25% on fixed assets and on working capital.' },

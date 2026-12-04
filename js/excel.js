@@ -1,4 +1,4 @@
-/* FinSuite Excel export: black-and-white workbook with live formulas (ExcelJS) */
+/* Fin Desk Excel export: black-and-white workbook with live formulas (ExcelJS) */
 'use strict';
 const XNF = '[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0';
 const XKEYS = [['revenue', 'Sales / receipts'], ['otherInc', 'Other income'], ['openStock', 'Opening stock'], ['purchases', 'Purchases'], ['direct', 'Direct expenses'], ['closeStock', 'Closing stock'], ['dep', 'Depreciation'], ['indEx', 'Indirect expenses (excluding interest)'], ['partnerPay', 'Partners\' interest and remuneration'], ['intTL', 'Interest on term loans'], ['intOD', 'Interest on working capital'], ['np', 'Net profit'],
@@ -7,7 +7,7 @@ const XAGG = { unsec: 'unsecured', cred: 'creditors', ocl: 'otherCL', la: 'loans
 // SHA-256 as hex, of text or of a file's bytes (built into the browser; '' where it is not available)
 async function sha256hex(d) { try { const b = typeof d === 'string' ? new TextEncoder().encode(d) : d, h = await crypto.subtle.digest('SHA-256', b); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
 async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance Sheet and Annexures are visible; the working sheets stay hidden so formulas keep working
-  const wb = new ExcelJS.Workbook(); wb.calcProperties.fullCalcOnLoad = true; wb.creator = 'FinSuite';
+  const wb = new ExcelJS.Workbook(); wb.calcProperties.fullCalcOnLoad = true; wb.creator = 'Fin Desk';
   const FP = await sha256hex(JSON.stringify([c.name, c.fy, B.Y.map((y, i) => agg(B, i)), B.part ? [B.part.months, B.part.r.np, B.part.r.assets] : 0]));
   const A = B.Y.map((y, i) => agg(B, i)), st = statusOf(c), isP = st === 'partnership' && B.Y[0].r.partners.length > 0, ie = fmtOf(c) === 'ie';
   const ysuf = y => String(y.label).replace(/[\\\/?*\[\]:]/g, '-') + (y.kind === 'Provisional' ? ' Prov' : ''), names = B.Y.map((y, i) => i === 0 ? (ie ? 'Income & Expenditure' : 'Profit & Loss') : (ie ? 'I&E ' : 'P&L ') + ysuf(y)), bnames = B.Y.map((y, i) => i === 0 ? 'Balance Sheet' : 'BS ' + ysuf(y));

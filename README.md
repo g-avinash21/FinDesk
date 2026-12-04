@@ -1,4 +1,4 @@
-# FinSuite Desk
+# Fin Desk
 
 An offline workbench for preparing financial statements, CMA data and bank project reports for small Indian businesses: proprietorships, partnership firms / LLPs, professionals, and associations / trusts.
 
@@ -10,7 +10,7 @@ Concept by Avinash G. Built with Claude (Anthropic).
 
 **Online:** open https://g-avinash21.github.io/FinSuite/ in Chrome or Edge. Nothing is uploaded; the page runs in your browser and keeps data on your computer.
 
-**Offline:** download [`FinSuite.html`](FinSuite.html) and double-click it. That one file contains the whole application.
+**Offline:** download [`FinDesk.html`](FinDesk.html) and double-click it. That one file contains the whole application.
 
 **From the source files:** open `index.html`, or run `serve.ps1` in PowerShell and open `http://localhost:8765/`.
 
@@ -37,14 +37,14 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 
 | Path | Purpose |
 |---|---|
-| `FinSuite.html` | The whole application in a single file (generated) |
+| `FinDesk.html` | The whole application in a single file (generated) |
 | `index.html`, `js/` | Source: engine (`core.js`), credit and project report (`credit.js`, `reports.js`), document intake (`ingest.js`), screens (`ui.js`), Excel export (`excel.js`) |
 | `lib/` | Third-party libraries and the Inter font, bundled for offline use |
-| `build.ps1` | Rebuilds `FinSuite.html` from the source files |
+| `build.ps1` | Rebuilds `FinDesk.html` from the source files |
 | `serve.ps1` | Optional local web server for development |
-| `FinSuite Auto.bat` | Optional local bridge so FinSuite can read ledger balances live from TallyPrime (this PC only, read by FinSuite; set up once) |
-| `FinSuite_TallyRead.ps1` | Reads ledger balances from TallyPrime without any screen, in small read-only steps, and writes `FinSuite_Export.txt` for Data intake: `powershell -ExecutionPolicy Bypass -File FinSuite_TallyRead.ps1 -FY 2025-26` |
-| `FinSuite_Export.tdl` | TallyPrime add-on that exports ledger balances for the current period |
+| `Fin Desk Auto.bat` | Optional local bridge so Fin Desk can read ledger balances live from TallyPrime (this PC only, read by Fin Desk; set up once) |
+| `FinDesk_TallyRead.ps1` | Reads ledger balances from TallyPrime without any screen, in small read-only steps, and writes `FinDesk_Export.txt` for Data intake: `powershell -ExecutionPolicy Bypass -File FinDesk_TallyRead.ps1 -FY 2025-26` |
+| `FinDesk_Export.tdl` | TallyPrime add-on that exports ledger balances for the current period |
 | `REVIEW_PROMPT.md` | A prompt for getting an independent review of the code and output |
 | `CLAUDE.md` | Working rules for AI assistants editing this project |
 
@@ -56,9 +56,9 @@ powershell -File build.ps1
 
 ## Status and known gaps
 
-- `FinSuite_Export.tdl` has not yet been run inside TallyPrime.
+- `FinDesk_Export.tdl` has not yet been run inside TallyPrime.
 - Parsers for bank, AIS and loan statements have been tried on a limited set of real documents; other layouts may need adjustment.
-- Client data lives in the browser's local storage. Clearing browser data removes it, and `FinSuite.html` and `index.html` each keep their own separate data.
+- Client data lives in the browser's local storage. Clearing browser data removes it, and `FinDesk.html` and `index.html` each keep their own separate data.
 
 Figures produced by this tool are working papers. Review them before they go to a bank or a client.
 

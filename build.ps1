@@ -1,4 +1,4 @@
-# Builds FinSuite.html: the whole application (styles, font, libraries, scripts) in one file.
+# Builds FinDesk.html: the whole application (styles, font, libraries, scripts) in one file.
 # Run after any change:  powershell -File build.ps1
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -15,15 +15,15 @@ $png = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBy
 if ($html.IndexOf('href="icon.png"') -lt 0) { throw 'icon link not found' }
 $html = $html.Replace('href="icon.png"', 'href="' + $png + '"').Replace('href="icon.svg"', 'href="' + $svgi + '"')
 $worker = '<script type="text/plain" id="pdfWorkerSrc">' + (Protect-Script (Get-Text 'lib\pdf.worker.min.js')) + '</script>' +
-  "<script>window.FS_BAT = '" + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'FinSuite Auto.bat'))) + "';</script>" + "<script>window.FS_WORKER = URL.createObjectURL(new Blob([document.getElementById('pdfWorkerSrc').textContent], { type: 'text/javascript' }));</script>"
+  "<script>window.FS_BAT = '" + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'Fin Desk Auto.bat'))) + "';</script>" + "<script>window.FS_WORKER = URL.createObjectURL(new Blob([document.getElementById('pdfWorkerSrc').textContent], { type: 'text/javascript' }));</script>"
 $first = $true
 $html = [regex]::Replace($html, '<script src="([^"]+)"></script>', {
   param($m) $body = '<script>' + (Protect-Script (Get-Text ($m.Groups[1].Value -replace '/', '\'))) + "`n</script>"
   if ($script:first) { $script:first = $false; $worker + "`n" + $body } else { $body } })
 if ($html -match '<script src=') { throw 'a script was not inlined' }
-$out = Join-Path $root 'FinSuite.html'
+$out = Join-Path $root 'FinDesk.html'
 [IO.File]::WriteAllText($out, $html, $utf8)
 '{0}  {1:N0} KB' -f $out, ((Get-Item $out).Length / 1KB)
 $sha = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
-[IO.File]::WriteAllText(($out + '.sha256'), $sha + '  FinSuite.html' + "`n", $utf8)
+[IO.File]::WriteAllText(($out + '.sha256'), $sha + '  FinDesk.html' + "`n", $utf8)
 'SHA-256  ' + $sha

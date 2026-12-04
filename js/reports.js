@@ -1,4 +1,4 @@
-/* FinSuite reports: CMA tab and Project Report tab */
+/* Fin Desk reports: CMA tab and Project Report tab */
 'use strict';
 const allAgg = () => B.Y.map((y, i) => agg(B, i));
 const x2 = v => v == null || !isFinite(v) ? '—' : v.toFixed(2);
