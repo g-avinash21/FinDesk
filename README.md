@@ -8,7 +8,7 @@ Concept by Avinash G. Built with Claude (Anthropic).
 
 ## Getting started
 
-**Online:** open https://g-avinash21.github.io/FinSuite/ in Chrome or Edge. Nothing is uploaded; the page runs in your browser and keeps data on your computer.
+**Online:** open https://g-avinash21.github.io/FinDesk/ in Chrome or Edge. Nothing is uploaded; the page runs in your browser and keeps data on your computer.
 
 **Offline:** download [`FinDesk.html`](FinDesk.html) and double-click it. That one file contains the whole application.
 
