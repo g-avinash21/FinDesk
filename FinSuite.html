@@ -1402,7 +1402,7 @@ const yEnd = y => '31.03.' + (parseInt(y.label, 10) + 1);
 function newClient(o) {
   return Object.assign({ id: uid(), name: 'New Client', address: '', pan: '', gstin: '', activity: '', fy: '2025-26', baseKind: 'Estimated', mode: 'synth', statusHint: 'proprietorship',
     synth: { a: { sales: 0, fixedAssets: 0, rentAdv: 0, fd: 0, depMonths: 10 }, ov: {}, srcOv: {}, extra: [], partners: [] }, base: { lines: [], fa: [], cap: { open: 0, add: 0, draw: 0 }, partners: [] },
-    loans: [], assum: { years: defYears(), prov: false, g: 10, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] }, docs: [], bank: [], dpr: { notes: {} }, proj: null }, o || {});
+    loans: [], assum: { years: defYears(), prov: true, g: 10, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] }, docs: [], bank: [], dpr: { notes: {} }, proj: null }, o || {});
 }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
 try { if (tmode() === 'auto') tFetch(bridgeCfg().url + '/api/ping', { cache: 'no-store' }, 2500).then(r => { UI.bridgeOk = !!r.ok; }, () => { UI.bridgeOk = false; }).then(() => { if (typeof refresh === 'function' && B) refresh(); }); } catch (e) { } // ask the browser not to evict saved clients
@@ -1419,7 +1419,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '4 Dec 2026, 3:37 PM'; // shown in the footer; change when the app is updated
+const BUILD = '4 Dec 2026, 3:40 PM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1]];
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
 const custLib = () => { try { return JSON.parse(localStorage.getItem('finsuite.heads') || '[]'); } catch (e) { return []; } };
@@ -1429,7 +1429,7 @@ const badge = s => s && s !== 'industry' ? '<span class="badge b-' + s + '">' + 
 function sample(n) {
   if (n === 1) return newClient({ name: 'Sri Venkateshwara Hardware & Paints', address: 'No. 14, Market Road, Yelahanka, Bengaluru - 560064', pan: 'ABCPV1234K', activity: 'Hardware and paints retail', baseKind: 'Estimated', sampleNo: 1,
     synth: { a: { sales: 12000000, fixedAssets: 500000, rentAdv: 200000, fd: 0, depMonths: 10 }, ov: {}, srcOv: {}, extra: [], partners: [] },
-    loans: [{ id: 'ln1', name: 'Term Loan', kind: 'TL', amount: 2500000, rate: 10.5, months: 84, morat: 0, fromYear: 0, startMonth: 0 }], assum: { years: 5, prov: false, g: 9, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] }, proj: { bizMode: 'existing', facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null } });
+    loans: [{ id: 'ln1', name: 'Term Loan', kind: 'TL', amount: 2500000, rate: 10.5, months: 84, morat: 0, fromYear: 0, startMonth: 0 }], assum: { years: 5, prov: true, g: 9, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] }, proj: { bizMode: 'existing', facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null } });
   if (n === 2) {
     const L = (sec, label, amt, key, id) => ({ id: id || uid(), sec, label, amt, key: key || keyOf(sec, label), src: 'manual' });
     const c = newClient({ name: 'Mahalakshmi Flour Mills', address: 'Sy. No. 42/3, APMC Yard Road, Tumakuru - 572101', pan: 'AAMFM1234K', gstin: '29AAMFM1234K1Z5', activity: 'Flour mill', mode: 'manual', baseKind: 'Actual', statusHint: 'partnership', sampleNo: 2,
@@ -1447,7 +1447,7 @@ function sample(n) {
     const r = compute(c.base, c); c.base.lines.find(l => l.sec === 'bank').amt = r.diff; return c;
   }
   const c = newClient({ name: 'Green Meadows Apartment Owners Association', address: 'Green Meadows, Hennur Main Road, Bengaluru - 560043', pan: 'AABAG1234C', activity: 'Apartment owners association', baseKind: 'Actual', statusHint: 'aop', sampleNo: 3,
-    synth: { a: { sales: 3840000, fixedAssets: 650000, rentAdv: 0, fd: 1200000, depMonths: 10 }, ov: {}, srcOv: {}, extra: [], partners: [] }, assum: { years: 3, prov: false, g: 6, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] },
+    synth: { a: { sales: 3840000, fixedAssets: 650000, rentAdv: 0, fd: 1200000, depMonths: 10 }, ov: {}, srcOv: {}, extra: [], partners: [] }, assum: { years: 3, prov: true, g: 6, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] },
     docs: [{ id: uid(), name: 'AIS_2025-26.pdf (sample)', type: 'ais', title: 'AIS / 26AS', fields: [F('fdInt', 'FD interest (higher of TDS-194A and SFT-016 TD)', 81600), F('sbInt', 'SB interest — SFT-016 (SB)', 14250), F('tds', 'TDS deducted u/s 194A', 8160), F('inactive', 'Inactive rows ignored', 2, 't')] }] });
   return c;
 }
@@ -1635,7 +1635,7 @@ function tTable(blocks, hl, hr) {
 /* ---------- Financials ---------- */
 function yearSeg() { // base and provisional years always; projected years stay folded away until asked for
   const lab = (y, i) => (i === 0 ? y.kind : y.kind === 'Provisional' ? 'Provisional' : 'Projected') + ' ' + y.label, np = B.Y.filter(y => y.kind === 'Projected').length, open = UI.showProj || (B.Y[UI.yr] && B.Y[UI.yr].kind === 'Projected');
-  return '<div class="seg yr">' + B.Y.map((y, i) => y.kind === 'Projected' && !open ? '' : '<button data-act="yr" data-arg="' + i + '" class="' + (UI.yr === i ? 'on' : '') + '">' + (y.kind === 'Projected' ? y.label : lab(y, i)) + '</button>').join('') + (np ? '<button class="fold" data-act="showProj">' + (open ? 'Hide projections' : 'Projections (' + np + ')') + '</button>' : '') + '</div> <label class="hint no-print" title="Number of projected years. The number chosen here is also used for every new client.">Projected years ' + sel('assum.years', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => [k, k]), { n: 1 }) + '</label>'; }
+  return '<div class="seg yr">' + B.Y.map((y, i) => y.kind === 'Projected' && !open ? '' : '<button data-act="yr" data-arg="' + i + '" class="' + (UI.yr === i ? 'on' : '') + '">' + (y.kind === 'Projected' ? y.label : lab(y, i)) + '</button>').join('') + (np ? '<button class="fold" data-act="showProj">' + (open ? 'Hide projections' : 'Projections (' + np + ')') + '</button>' : '') + '</div> <label class="hint no-print" title="Number of projected years. The number chosen here is also used for every new client.">Projected years ' + sel('assum.years', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => [k, k]), { n: 1 }) + '</label> <label class="hint no-print" style="margin-left:10px" title="The year after the base year is shown as Provisional: 1 April to the last completed month-end, then the full-year estimate. Projected years follow it."><input type="checkbox" data-p="assum.prov"' + (C().assum.prov ? ' checked' : '') + '> Provisional year first</label>'; }
 function vFin(c) {
   if (UI.fin === 'cap' || UI.fin === 'fa') UI.fin = 'stmt';
   const anx = yy => { const a = vCap(c, yy), f = vFA(c, yy); return '<div class="sheet anx">' + a[0] + f[0] + '</div>' + a[1] + f[1]; };
@@ -1817,7 +1817,7 @@ function bind() {
   document.addEventListener('change', async e => { const el = e.target, c = C();
     if (el.dataset.file === 'files') { const fs = [...el.files]; if (fs.length) await takeFiles(fs); return; }
     if (el.dataset.file === 'restore') { const f = el.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()), cl = j.client || j; if (!cl.synth || !cl.assum) throw new Error('not a FinSuite Desk backup'); cl.id = uid(); DB.clients.push(cl); DB.cur = cl.id; UI.msg = 'Restored "' + cl.name + '".'; } catch (x) { UI.msg = 'Restore failed: ' + x.message; } save(); refresh(); return; }
-    if (el.dataset.p) { const v = el.type === 'checkbox' ? el.checked : el.dataset.n != null ? (el.value.trim() === '' ? (el.dataset.opt != null ? '' : 0) : num(el.value)) : el.value; setPath(c, el.dataset.p, v); if (el.dataset.p === 'assum.years') { try { localStorage.setItem('finsuite.years', Math.min(10, Math.max(1, +v || 5))); } catch (e) { } if (UI.yr > (+v || 0) + (c.assum.prov ? 1 : 0)) UI.yr = 0; } save(); redraw(); }
+    if (el.dataset.p) { const v = el.type === 'checkbox' ? el.checked : el.dataset.n != null ? (el.value.trim() === '' ? (el.dataset.opt != null ? '' : 0) : num(el.value)) : el.value; setPath(c, el.dataset.p, v); if (el.dataset.p === 'assum.prov') { UI.yr = 0; UI.showProj = true; } if (el.dataset.p === 'assum.years') { try { localStorage.setItem('finsuite.years', Math.min(10, Math.max(1, +v || 5))); } catch (e) { } if (UI.yr > (+v || 0) + (c.assum.prov ? 1 : 0)) UI.yr = 0; } save(); redraw(); }
     else if (el.dataset.chg) { await ACT[el.dataset.chg](el.value, el); save(); redraw(); } });
   document.addEventListener('focusout', e => { const el = e.target; if (el.dataset && el.dataset.note) { const c = C(); c.dpr.notes[el.dataset.note] = el.innerText; save(); } });
   document.addEventListener('dragover', e => { if (document.getElementById('drop')) { e.preventDefault(); document.getElementById('drop').classList.add('over'); } });
