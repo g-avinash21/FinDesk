@@ -535,7 +535,8 @@ function projectYear(c, prev, k, sch, tw, frac) {
   return y;
 }
 function buildYears(c, tw) {
-  tw = tw || {}; const A = c.assum, n = Math.min(10, Math.max(0, +A.years || 0)) + (A.prov ? 1 : 0);
+  tw = tw || {}; c.assum.prov = true; // the order is always: financial year, then the provisional year, then the projected years
+  const A = c.assum, n = Math.min(10, Math.max(0, +A.years || 0)) + (A.prov ? 1 : 0);
   const sch = c.loans.map(l => ({ l, s: loanSched(Object.assign({}, l, { rate: (+l.rate || 0) + (tw.rate || 0) }), n + 2) }));
   const b = c.mode === 'synth' ? synth(c) : resolveBase(c, sch);
   if (c.mode === 'synth') (c.synth.extra || []).forEach(e => { const l = b.lines.find(x => x.key === e.id); if (l) { l.rule = e.rule; l.rp = e.rp; l.nonop = e.nonop; l.cust = 1; l.src = 'custom'; } });
