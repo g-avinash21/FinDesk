@@ -19,7 +19,7 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 ## What it does
 
 - **Financial statements** in the traditional two-sided format: Trading and Profit & Loss Account, Manufacturing Account, Income & Expenditure Account, single-entry Statement of Profit with Statement of Affairs, Balance Sheet, Annexure I (capital / partners' accounts) and Annexure II (depreciation on written down value).
-- **Three ways to bring in figures:** a TallyPrime export, a dropped client folder (bank statements, GST returns and ledgers, AIS / 26AS, loan statements), or a few anchor numbers from which a full set of books is derived.
+- **Three ways to bring in figures:** TallyPrime (live through the TallyPrime Bridge, or a TDL export), a dropped client folder (bank statements, GST returns and ledgers, AIS / 26AS, loan statements), or a few anchor numbers from which a full set of books is derived.
 - **Projections** for up to 10 years, with a provisional year kept separate. Opening stock, capital, written down values and loan balances carry forward from the previous year, and every Balance Sheet tallies.
 - **CMA data** (Forms II to VI, MPBF, DSCR, ratios) and a **bank project report** with scheme handling, stress tests and break-even.
 - **Output:** an Excel workbook with live formulas (sheet 1 Profit & Loss, sheet 2 Balance Sheet, sheet 3 Annexures) and PDF through the browser's Print. Both are black and white. Heads left blank do not appear.
@@ -39,6 +39,7 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 | `lib/` | Third-party libraries and the Inter font, bundled for offline use |
 | `build.ps1` | Rebuilds `FinSuite.html` from the source files |
 | `serve.ps1` | Optional local web server for development |
+| `FinSuite Auto.bat` | Optional local bridge so FinSuite can read ledger balances live from TallyPrime (this PC only, read by FinSuite; set up once) |
 | `FinSuite_Export.tdl` | TallyPrime add-on that exports ledger balances for the current period |
 | `REVIEW_PROMPT.md` | A prompt for getting an independent review of the code and output |
 | `CLAUDE.md` | Working rules for AI assistants editing this project |

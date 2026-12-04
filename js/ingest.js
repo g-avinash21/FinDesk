@@ -256,16 +256,26 @@ function parseTallyExport(text) { // pipe file written by the TDL: L|name|parent
     else if (p[0] === 'L' && p.length >= 8) led.push({ name: p[1], parent: p[2], primary: p[3], open: Math.abs(num(p[4])) * (/cr/i.test(p[5]) ? -1 : 1), close: Math.abs(num(p[6])) * (/cr/i.test(p[7]) ? -1 : 1) }); });
   return { led, stock, co };
 }
-async function tallyFetch(c) {
-  const [f, t] = fyRange(c.fy), d = s => s.replace(/-/g, '');
-  const req = coll => '<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>' + coll + '</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVFROMDATE>' + d(f) + '</SVFROMDATE><SVTODATE>' + d(t) + '</SVTODATE></STATICVARIABLES><TDL><TDLMESSAGE>' +
+/* ---------- TallyPrime through the local bridge (FinSuite Auto) ----------
+   GET /api/ping, POST /api/tally, optional X-Tally-Port; FinSuite only reads. */
+function bridgeCfg() { let u, p; try { u = localStorage.getItem('finsuite.bridge'); p = localStorage.getItem('finsuite.tallyPort'); } catch (e) { } return { url: (u || 'http://127.0.0.1:9190').trim().replace(/\/+$/, ''), port: String(parseInt(p, 10) || 9000) }; }
+async function tallyPost(xml, port) { const b = bridgeCfg(), h = { 'Content-Type': 'application/xml' }, tp = String(port || b.port); if (tp !== '9000') h['X-Tally-Port'] = tp; const r = await fetch(b.url + '/api/tally', { method: 'POST', headers: h, body: xml }); if (!r.ok) throw new Error('bridge answered HTTP ' + r.status); return r.text(); }
+const T_COS_XML = '<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FSCompanies</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FSCompanies" ISMODIFY="No"><TYPE>Company</TYPE><FETCH>Name</FETCH></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>';
+const T_CUR_XML = '<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Function</TYPE><ID>$$String</ID></HEADER><BODY><DESC><FUNCPARAMLIST><PARAM>##SVCurrentCompany</PARAM></FUNCPARAMLIST></DESC></BODY></ENVELOPE>';
+async function bridgeCheck() { // is the bridge up, and which companies are open in TallyPrime (ports 9000-9003 plus the saved one)
+  const b = bridgeCfg(), out = { ping: false, cos: [] }; try { out.ping = (await fetch(b.url + '/api/ping', { cache: 'no-store' })).ok; } catch (e) { } if (!out.ping) return out;
+  for (const p of [...new Set([b.port, '9000', '9001', '9002', '9003'])]) { try { const doc = new DOMParser().parseFromString((await tallyPost(T_COS_XML, p)).replace(/&#\d+;/g, ' '), 'text/xml'); let cur = ''; try { cur = ((await tallyPost(T_CUR_XML, p)).match(/<RESULT[^>]*>([^<]*)<\/RESULT>/) || [])[1] || ''; } catch (e) { }
+      [...doc.getElementsByTagName('COMPANY')].forEach(e => { const n = e.getAttribute('NAME') || ((e.getElementsByTagName('NAME')[0] || {}).textContent || '').trim(); if (n && !out.cos.some(x => x.name === n && x.port === p)) out.cos.push({ port: p, name: n, cur: n === cur.trim() }); }); } catch (e) { if (p === b.port && !out.cos.length) out.err = e.message; } }
+  return out; }
+async function tallyFetch(c, co) {  const [f, t] = fyRange(c.fy), d = s => s.replace(/-/g, '');
+  const req = coll => '<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>' + coll + '</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVFROMDATE>' + d(f) + '</SVFROMDATE><SVTODATE>' + d(t) + '</SVTODATE>' + (co && co.name ? '<SVCURRENTCOMPANY>' + co.name.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</SVCURRENTCOMPANY>' : '') + '</STATICVARIABLES><TDL><TDLMESSAGE>' +
     '<COLLECTION NAME="FSLedgers" ISMODIFY="No"><TYPE>Ledger</TYPE><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>Parent</NATIVEMETHOD><NATIVEMETHOD>OpeningBalance</NATIVEMETHOD><NATIVEMETHOD>ClosingBalance</NATIVEMETHOD><COMPUTE>FSPrimary : $_PrimaryGroup</COMPUTE></COLLECTION>' +
     '<COLLECTION NAME="FSStock" ISMODIFY="No"><TYPE>Stock Item</TYPE><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>OpeningValue</NATIVEMETHOD><NATIVEMETHOD>ClosingValue</NATIVEMETHOD></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>';
-  const call = async coll => { const r = await fetch('http://localhost:9000', { method: 'POST', body: req(coll), headers: { 'Content-Type': 'text/xml' } }); return new DOMParser().parseFromString((await r.text()).replace(/&#\d+;/g, ' '), 'text/xml'); };
+  const call = async coll => { return new DOMParser().parseFromString((await tallyPost(req(coll), co && co.port)).replace(/&#\d+;/g, ' '), 'text/xml'); };
   const tx = (el, tag) => { const n = el.getElementsByTagName(tag)[0]; return n ? n.textContent.trim() : ''; }, amt = s => -num(s); // Tally XML: debit balances are negative
   const x = await call('FSLedgers'), led = [...x.getElementsByTagName('LEDGER')].map(e => ({ name: e.getAttribute('NAME') || tx(e, 'NAME'), parent: tx(e, 'PARENT'), primary: tx(e, 'FSPRIMARY'), open: amt(tx(e, 'OPENINGBALANCE')), close: amt(tx(e, 'CLOSINGBALANCE')) }));
   let stock = { open: 0, close: 0 }; try { const s = await call('FSStock'); [...s.getElementsByTagName('STOCKITEM')].forEach(e => { stock.open += Math.abs(num(tx(e, 'OPENINGVALUE'))); stock.close += Math.abs(num(tx(e, 'CLOSINGVALUE'))); }); } catch (e) { }
-  return { led, stock, period: f + ' to ' + t };
+  return { led, stock, period: f + ' to ' + t, company: co && co.name || '' };
 }
 
 /* ---------- one file in -> a document card (or bank statement) ---------- */

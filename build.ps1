@@ -11,7 +11,7 @@ $tag = '<link rel="stylesheet" href="lib/fonts/fonts.css">'
 if ($html.IndexOf($tag) -lt 0) { throw 'font link not found' }
 $html = $html.Replace($tag, $css)
 $worker = '<script type="text/plain" id="pdfWorkerSrc">' + (Protect-Script (Get-Text 'lib\pdf.worker.min.js')) + '</script>' +
-  "<script>window.FS_WORKER = URL.createObjectURL(new Blob([document.getElementById('pdfWorkerSrc').textContent], { type: 'text/javascript' }));</script>"
+  "<script>window.FS_BAT = '" + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'FinSuite Auto.bat'))) + "';</script>" + "<script>window.FS_WORKER = URL.createObjectURL(new Blob([document.getElementById('pdfWorkerSrc').textContent], { type: 'text/javascript' }));</script>"
 $first = $true
 $html = [regex]::Replace($html, '<script src="([^"]+)"></script>', {
   param($m) $body = '<script>' + (Protect-Script (Get-Text ($m.Groups[1].Value -replace '/', '\'))) + "`n</script>"
