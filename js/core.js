@@ -425,7 +425,7 @@ const drvOf = l => DRV_SALES.test(l.label || '') ? 'sales' : DRV_STAFF.test(l.la
 // Common-sense checks on the base year: an expense or income needs the thing that gives rise to it.
 function senseChecks(c, B) {
   const y = B.Y[0], L = y.lines.filter(l => Math.abs(+l.amt || 0) >= 1), out = [], pl = (re, secs) => L.filter(l => secs.indexOf(l.sec) >= 0 && re.test(l.label || '')).map(l => l.label), fa = re => y.r.fa.rows.some(b => re.test(b.name) && (b.open || b.add1 || b.add2 || b.close)), bs = re => L.some(l => !/^(sales|income|direct|indirect|purchases|openStock|closeStock)$/.test(l.sec) && re.test(l.label || ''));
-  const EX = ['indirect', 'direct'], need = (heads, ok, why) => { if (heads.length && !ok) out.push([heads.join(', ') + ': ' + why[0], why[1]]); };
+  const EX = ['indirect', 'direct'], need = (heads, ok, why) => { if (heads.length && !ok) out.push([why[0], why[1], heads]); };
   need(pl(/vehicle (fuel|insurance|maint)/i, EX), fa(/vehicle|car\b|lorry|truck|van\b|two.?wheeler|scooter|bike/i), ['no vehicle in fixed assets', 'Running and insurance costs of a vehicle are shown, but no vehicle stands in Annexure II. Add the vehicle, or use a hire / transport head instead.']);
   need(pl(/machinery (maint|repair)/i, EX), fa(/plant|machin|equipment/i), ['no plant or machinery in fixed assets', 'Maintenance of machinery is shown, but no plant or machinery stands in Annexure II.']);
   need(pl(/computer|software/i, ['indirect']), fa(/computer|software|laptop/i), ['no computer in fixed assets', 'Computer and software maintenance is shown, but no computer stands in Annexure II.']);
@@ -435,7 +435,7 @@ function senseChecks(c, B) {
   need(pl(/^rent$|shop rent|office rent|godown rent/i, ['indirect']).filter(() => fa(/building|premises/i) && !bs(/rent(al)? (advance|deposit)|lease deposit/i)), false, ['own building in fixed assets and no rental deposit', 'Rent is paid although the business holds its own building and no rental deposit is shown; confirm that a rented place is also used.']);
   need(pl(/discount allowed|commission|brokerage|freight.*outward|packing|delivery/i, ['indirect']), y.r.sales > 0 || y.r.revenue > 0, ['no turnover', 'Selling costs are shown without any turnover.']);
   need(pl(/freight|cartage|loading|coolie/i, ['direct']), y.r.purchases > 0, ['no purchases', 'Inward freight and handling arise on purchases; none are shown.']);
-  const dup = (re, secs, what) => { const h = pl(re, secs); if (h.length > 1) out.push([h.join(', ') + ': the same expense under ' + h.length + ' heads', 'These heads cover ' + what + '. Keep the ones that are really separate, so that the cost is not split or counted twice.']); };
+  const dup = (re, secs, what) => { const h = pl(re, secs); if (h.length > 1) out.push(['the same expense under ' + h.length + ' heads', h.join(', ') + ' all cover ' + what + '. Keep the ones that are really separate, so that the cost is not split or counted twice.', h]); };
   dup(/freight|cartage|loading|coolie/i, ['direct'], 'bringing goods in'); dup(/freight.*outward|transport|distribution|delivery/i, ['indirect'], 'sending goods out');
   return out;
 }
@@ -593,7 +593,6 @@ function audit(c, B) {
     yy.lines.filter(l => l.sec === 'bank' && l.amt < 0).forEach(l => add('warn', 'Bank balance is negative — ' + yy.label, l.label + ' ' + inr(l.amt) + '. A credit balance is an overdraft: show under Secured Loans.'));
     if (yy.r.capitalTotal < 0) add('err', 'Negative capital — ' + yy.label, 'Closing capital ' + inr(yy.r.capitalTotal) + '. Review drawings or losses.'); });
   if (r.capOpen < 0) add('warn', 'Opening capital is negative', 'Derived opening capital ' + inr(r.capOpen) + '. Lock a realistic opening capital or correct the asset/liability anchors.');
-  senseChecks(c, B).forEach(m => add('warn', m[0], m[1]));
   // later years: interest on term deposits must agree with the deposits held at the start of that year
   B.Y.forEach((yy, i) => { if (!i) return; const P = B.Y[i - 1].lines, isI = l => l.sec === 'income' && (/^(fdInt|fdAutoInt)$/.test(l.key || '') || (FD_RE.test(l.label || '') && /interest/i.test(l.label || ''))), isD = l => l.sec !== 'income' && l.sec !== 'indirect' && (/^(fd|fdAuto)$/.test(l.key || '') || FD_RE.test(l.label || ''));
     const ii = sum(yy.lines.filter(isI).map(l => l.amt)), dd = sum(P.filter(isD).map(l => l.amt)), rt = dd > 0 ? ii / dd * 100 : 0;

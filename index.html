@@ -130,6 +130,18 @@ input.bare{height:auto;border-color:transparent;background:transparent;padding:1
 pre{white-space:pre-wrap;font-size:11px}
 @media(max-width:900px){.cols,.two{grid-template-columns:1fr}}
 /* page margin 0 stops the browser printing its own date, title, address and page number; the margin is given by the sheet padding instead */
+/* From Uiverse.io by Yaya12085 - https://uiverse.io/Yaya12085/grumpy-fox-39
+   MIT License, Copyright (c) Yaya12085 (Yaya Mohamed)
+   Adapted: class names scoped (wcard / wc-*), colours taken from this app's theme, used as the warning shown at a head. */
+.wcard{overflow:hidden;position:relative;background:var(--surface);color:var(--fg);text-align:left;border-radius:.5rem;width:min(330px,100%);padding:1.25rem 1rem 1rem;border:1px solid var(--hair);box-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 10px 10px -5px rgba(0,0,0,.04)}
+.wc-ic{display:flex;margin:0 auto;background:color-mix(in srgb,var(--warn) 16%,transparent);flex-shrink:0;justify-content:center;align-items:center;width:3rem;height:3rem;border-radius:9999px}
+.wc-ic svg{color:var(--warn);width:1.5rem;height:1.5rem}
+.wc-tx{margin-top:.75rem;text-align:center}.wc-t{color:var(--fg);font-size:1rem;font-weight:600;line-height:1.5rem}
+.wc-m{margin:.5rem 0 0;color:var(--mute);font-size:.875rem;line-height:1.25rem}.wc-m b{color:var(--fg2);font-weight:600}
+.wc-ac{margin:.9rem 0 0}
+.wc-do,.wc-no{display:inline-flex;padding:.5rem 1rem;font:inherit;font-size:.95rem;line-height:1.5rem;font-weight:500;justify-content:center;width:100%;border-radius:.375rem;cursor:pointer;box-shadow:0 1px 2px 0 rgba(0,0,0,.05)}
+.wc-do{background:var(--fg);color:var(--surface);border:1px solid transparent}.wc-no{background:var(--surface);color:var(--fg2);border:1px solid var(--hair2)}.wc-do+.wc-no{margin-top:.6rem}
+.wmk{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:5px;padding:0;border-radius:50%;border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn);font-size:11px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle}
 @page{size:A4 portrait;margin:0}
 @page land{size:A4 landscape;margin:0}
 @media print{
