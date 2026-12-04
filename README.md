@@ -1,4 +1,4 @@
-# FinSuite
+# FinSuite Desk
 
 An offline workbench for preparing financial statements, CMA data and bank project reports for small Indian businesses: proprietorships, partnership firms / LLPs, professionals, and associations / trusts.
 
@@ -21,6 +21,8 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 - **Financial statements** in the traditional two-sided format: Trading and Profit & Loss Account, Manufacturing Account, Income & Expenditure Account, single-entry Statement of Profit with Statement of Affairs, Balance Sheet, Annexure I (capital / partners' accounts) and Annexure II (depreciation on written down value).
 - **Three ways to bring in figures:** TallyPrime (live through the TallyPrime Bridge, or a TDL export), a dropped client folder (bank statements, GST returns and ledgers, AIS / 26AS, loan statements), or a few anchor numbers from which a full set of books is derived.
 - **Randomizer:** give the turnover (typed, or read from TallyPrime) and a target net profit %, tick the expense and income heads to use, and it spreads the amounts at random over only those heads to land on the target.
+- **Suggested expense heads:** in the Randomizer, heads are suggested from the nature of business, and the list learns from what you tick and untick (kept on your computer only).
+- **Manual and Auto modes:** Manual is the default; Auto (More menu) turns on the TallyPrime connection.
 - **Projections** for up to 10 years, with a provisional year kept separate. Opening stock, capital, written down values and loan balances carry forward from the previous year, and every Balance Sheet tallies.
 - **CMA data** (Forms II to VI, MPBF, DSCR, ratios) and a **bank project report** with scheme handling, stress tests and break-even.
 - **Output:** an Excel workbook with live formulas (sheet 1 Profit & Loss, sheet 2 Balance Sheet, sheet 3 Annexures, plus a Trail sheet that states every assumption and percentage used) and PDF through the browser's Print. Both are black and white. Heads left blank do not appear.
@@ -62,4 +64,4 @@ Figures produced by this tool are working papers. Review them before they go to 
 
 ## Third-party components
 
-ExcelJS, SheetJS, PDF.js, Fuse.js and the Inter typeface, each under its own licence.
+ExcelJS, SheetJS, PDF.js, Fuse.js, compromise and the Inter typeface, each under its own licence.

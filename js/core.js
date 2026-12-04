@@ -242,9 +242,39 @@ function splitFA(total, ind) {
   return mix.map(([bi, sh], i) => { const v = i === mix.length - 1 ? total - acc : Math.round(total * sh / 100) * 100; acc += v; return { name: DEP_BLOCKS[bi][0], rate: DEP_BLOCKS[bi][1], open: v, add1: 0, add2: 0, del: 0 }; }).filter(b => b.open);
 }
 /* ---------- randomizer: only the heads the user ticked, spread at random to land on the target net profit ---------- */
-const RZ_EXP = [['Rent', 9], ['Bank Charges', 0.8], ['Accounting Charges', 1.5], ['Audit Fees', 1.5], ['Advertisement & Sales Promotion', 2.5], ['Commission & Brokerage', 2], ['Professional & Legal Charges', 1.6], ['Office Expenses', 2], ['Postage & Courier', 0.8], ['Vehicle Fuel & Maintenance', 3], ['Freight & Cartage Outward', 2.5], ['Packing Expenses', 1.5], ['Security Charges', 1.5], ['Water Charges', 0.6], ['Computer & Software Maintenance', 1], ['Business Promotion', 1.5], ['Discount Allowed', 1.2], ['Subscription & Membership', 0.5], ['Pooja & Festival Expenses', 0.6]];
-const RZ_DIR = [['Freight & Cartage Inward', 0.55], ['Loading & Unloading Charges', 0.3], ['Wages', 2.2], ['Power & Fuel', 1.2], ['Coolie & Cartage', 0.25], ['Job Work Charges', 1.5]];
+const RZ_EXP = [['Rent', 9], ['Bank Charges', 0.8], ['Accounting Charges', 1.5], ['Audit Fees', 1.5], ['Advertisement & Sales Promotion', 2.5], ['Commission & Brokerage', 2], ['Professional & Legal Charges', 1.6], ['Office Expenses', 2], ['Postage & Courier', 0.8], ['Vehicle Fuel & Maintenance', 3], ['Freight & Cartage Outward', 2.5], ['Packing Expenses', 1.5], ['Security Charges', 1.5], ['Water Charges', 0.6], ['Computer & Software Maintenance', 1], ['Business Promotion', 1.5], ['Discount Allowed', 1.2], ['Subscription & Membership', 0.5], ['Pooja & Festival Expenses', 0.6], ['Consumables', 2.5], ['Machinery Maintenance', 2], ['Transportation Charges', 2.5], ['Bonus to Staff', 1.5], ['Distribution Expenses', 1.5], ['Supervision Charges', 1.2], ['Consultation Charges', 1], ['Vehicle Insurance', 0.8]];
+const RZ_DIR = [['Freight & Cartage Inward', 0.55], ['Loading & Unloading Charges', 0.3], ['Wages', 2.2], ['Power & Fuel', 1.2], ['Coolie & Cartage', 0.25], ['Job Work Charges', 1.5], ['Labour Charges', 3]];
 const RZ_INC = ['Interest Received', 'Discount Received', 'Commission Received', 'Miscellaneous Income', 'Rent Received'];
+/* ---------- expense heads suggested from the nature of business ----------
+   Three sources, in this order: what this office usually ticks for similar businesses (learned on this computer),
+   heads commonly seen for that kind of business, and the industry profile. Only generic head names; nothing is ticked automatically. */
+const PRACTICE_EXP = ['Accounting Charges', 'Bank Charges', 'Pooja & Festival Expenses', 'Rent'];
+const NAT_SUG = [
+  [/tailor|boutique|garment|stitch|embroid/i, ['Consumables', 'Machinery Maintenance'], []],
+  [/contract|civil|plumb|interior|fabricat|painting work|electrical work/i, ['Consumables', 'Transportation Charges', 'Vehicle Fuel & Maintenance', 'Bonus to Staff'], ['Labour Charges', 'Wages']],
+  [/hire|rental|centering|shutter|scaffold|equipment/i, ['Distribution Expenses', 'Supervision Charges', 'Transportation Charges', 'Vehicle Fuel & Maintenance'], []],
+  [/labour|manpower|job ?work/i, ['Consultation Charges', 'Transportation Charges', 'Vehicle Insurance', 'Vehicle Fuel & Maintenance'], ['Labour Charges']],
+  [/real estate|broker|commission|property|consultan|agency/i, ['Advertisement & Sales Promotion', 'Commission & Brokerage', 'Business Promotion', 'Office Expenses', 'Water Charges'], []],
+  [/retail|wholesale|trad|store|shop|dealer|mart|hardware|kirana|provision|medical|pharma|textile|electronic/i, ['Packing Expenses', 'Freight & Cartage Outward', 'Discount Allowed'], ['Freight & Cartage Inward', 'Loading & Unloading Charges']],
+  [/manufactur|mill|factory|industr|press|bakery|process/i, ['Vehicle Fuel & Maintenance', 'Packing Expenses', 'Freight & Cartage Outward', 'Machinery Maintenance'], ['Wages', 'Power & Fuel', 'Freight & Cartage Inward', 'Job Work Charges']],
+  [/transport|lorry|logistic|travel|taxi|cab/i, ['Vehicle Fuel & Maintenance', 'Vehicle Insurance'], []],
+  [/hotel|restaurant|cater|canteen|cafe|mess/i, ['Consumables', 'Water Charges', 'Advertisement & Sales Promotion'], ['Power & Fuel', 'Wages']],
+  [/doctor|clinic|hospital|advocate|architect|engineer|professional|software|design|coaching|tuition/i, ['Professional & Legal Charges', 'Computer & Software Maintenance', 'Subscription & Membership'], []]
+];
+const actWords = c => ((c.activity || '') + ' ' + ((getInd(c) || {}).n || '')).toLowerCase().split(/[^a-z]+/).filter((w, i, a) => w.length > 3 && !/^(with|from|other|general|services?|business|shop|works?|unit)$/.test(w) && a.indexOf(w) === i);
+function learnGet() { try { return JSON.parse(localStorage.getItem('finsuite.learn') || '{}') || {}; } catch (e) { return {}; } }
+// remembers, word by word of the activity, which heads were ticked (+1) or unticked (-1)
+function learnHead(c, sec, label, d) { const L = learnGet(), k = sec + '|' + label; actWords(c).forEach(w => { const o = L[w] = L[w] || {}; o[k] = Math.max(-5, Math.min(50, (o[k] || 0) + d)); if (!o[k]) delete o[k]; }); try { localStorage.setItem('finsuite.learn', JSON.stringify(L)); } catch (e) { } }
+function rzSuggest(c) {
+  const rz = (c.synth && c.synth.rz) || {}, has = { exp: rz.exp || [], dir: rz.dir || [] }, txt = (c.name || '') + ' ' + (c.activity || '') + ' ' + ((getInd(c) || {}).n || ''), ie = natureOf(c) === 'S' || natureOf(c) === 'A', L = learnGet(), words = actWords(c), out = [], seen = {};
+  const push = (sec, label, why) => { const k = sec + '|' + label.toLowerCase(); if (seen[k] || (sec === 'dir' && ie) || has[sec].some(x => x.toLowerCase() === label.toLowerCase())) return; seen[k] = 1; out.push({ sec, label, why }); };
+  const sc = {}; words.forEach(w => Object.keys(L[w] || {}).forEach(k => { sc[k] = (sc[k] || 0) + L[w][k]; }));
+  Object.keys(sc).filter(k => sc[k] > 0).sort((a, b) => sc[b] - sc[a]).slice(0, 12).forEach(k => { const i = k.indexOf('|'); push(k.slice(0, i), k.slice(i + 1), 'your earlier choice for similar businesses'); });
+  const down = k => (sc[k] || 0) < 0; // a head unticked before for this kind of business is not pushed again
+  NAT_SUG.forEach(([re, ex, dir]) => { if (!re.test(txt)) return; ex.forEach(l => { if (!down('exp|' + l)) push('exp', l, 'usual for this nature of business'); }); dir.forEach(l => { if (!down('dir|' + l)) push('dir', l, 'usual for this nature of business'); }); });
+  PRACTICE_EXP.forEach(l => { if (!down('exp|' + l)) push('exp', l, 'seen in most small-business accounts'); });
+  return out;
+}
 function rzOptions(c) { const ind = getInd(c), cu = (c.synth.rz && c.synth.rz.custom) || [], uq = a => a.filter((x, i) => x && a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
   return { exp: uq([].concat(BASE_EXP.map(x => x[0]), (ind.ex || []).map(x => x[0]), RZ_EXP.map(x => x[0]), cu.filter(x => x.sec === 'exp').map(x => x.label))), dir: uq([].concat((ind.dir || []).map(x => x[0]), RZ_DIR.map(x => x[0]), cu.filter(x => x.sec === 'dir').map(x => x.label))), inc: uq(RZ_INC.concat(cu.filter(x => x.sec === 'inc').map(x => x.label))) }; }
 function rzDefault(c) { const ind = getInd(c); return { on: true, exp: [].concat(BASE_EXP.map(x => x[0]), (ind.ex || []).map(x => x[0])), dir: (ind.dir || []).map(x => x[0]), inc: [], custom: [] }; }
