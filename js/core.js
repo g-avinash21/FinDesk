@@ -249,6 +249,17 @@ const RZ_INC = ['Interest Received', 'Discount Received', 'Commission Received',
    Three sources, in this order: what this office usually ticks for similar businesses (learned on this computer),
    heads commonly seen for that kind of business, and the industry profile. Only generic head names; nothing is ticked automatically. */
 const PRACTICE_EXP = ['Accounting Charges', 'Bank Charges', 'Pooja & Festival Expenses', 'Rent'];
+/* ---------- teaching the word helper the language of small businesses ----------
+   Out of the box it reads "centering materials hire" or "building materials retail" as something being done (a verb ending in -ing).
+   These lists tell it which trade words are things and which are activities; the user can correct any wording, and that is remembered on this computer. */
+const TRADE_NOUNS = ['centering', 'shuttering', 'scaffolding', 'building materials', 'building material', 'packaging materials', 'packing materials', 'printing press', 'roofing', 'flooring', 'clothing', 'furnishing', 'furnishings', 'bedding', 'fencing', 'lighting', 'wiring materials', 'paints', 'hire', 'kirana', 'provisions', 'hardware', 'sanitaryware', 'textiles', 'readymade garments', 'footwear', 'jewellery', 'stationery', 'electricals', 'electronics', 'spare parts', 'fertilisers', 'pesticides', 'tiles', 'granite', 'plywood', 'timber', 'medicines', 'dairy', 'poultry', 'bakery', 'condiments', 'flour mill', 'rice mill', 'oil mill', 'saw mill', 'dal mill', 'tent house', 'shamiana', 'borewell', 'earth movers', 'travels', 'traders', 'enterprises', 'stores', 'works', 'engineering works', 'welding works'];
+const TRADE_ACTS = ['trading', 'retailing', 'wholesaling', 'manufacturing', 'tailoring', 'stitching', 'weaving', 'dyeing', 'catering', 'farming', 'printing', 'binding', 'processing', 'contracting', 'transporting', 'fabricating', 'welding', 'repairing', 'servicing', 'coaching', 'consulting', 'designing', 'milling', 'baking', 'polishing', 'painting'];
+(function teachWords() { try { if (typeof nlp !== 'function') return; const w = {}; TRADE_NOUNS.forEach(x => { w[x] = 'Noun'; }); TRADE_ACTS.forEach(x => { w[x] = 'Gerund'; }); nlp.addWords(w); } catch (e) { } })();
+// root words of a description, so that "retailers of paints", "paint retailing" and "paint retail" are read as the same business
+function actRoots(t) { try { if (typeof nlp === 'function') return nlp(String(t || '')).compute('root').text('root').toLowerCase(); } catch (e) { } return String(t || '').toLowerCase(); }
+// what the user taught: wording of an activity ('act' = something done, 'biz' = a kind of business), kept on this computer
+function teachGet() { try { return JSON.parse(localStorage.getItem('finsuite.words') || '{}') || {}; } catch (e) { return {}; } }
+function teachSet(phrase, kind) { const T = teachGet(), k = String(phrase || '').trim().toLowerCase(); if (!k) return; T[k] = kind; try { localStorage.setItem('finsuite.words', JSON.stringify(T)); } catch (e) { } }
 const NAT_SUG = [
   [/tailor|boutique|garment|stitch|embroid/i, ['Consumables', 'Machinery Maintenance'], []],
   [/contract|civil|plumb|interior|fabricat|painting work|electrical work/i, ['Consumables', 'Transportation Charges', 'Vehicle Fuel & Maintenance', 'Bonus to Staff'], ['Labour Charges', 'Wages']],
@@ -261,12 +272,12 @@ const NAT_SUG = [
   [/hotel|restaurant|cater|canteen|cafe|mess/i, ['Consumables', 'Water Charges', 'Advertisement & Sales Promotion'], ['Power & Fuel', 'Wages']],
   [/doctor|clinic|hospital|advocate|architect|engineer|professional|software|design|coaching|tuition/i, ['Professional & Legal Charges', 'Computer & Software Maintenance', 'Subscription & Membership'], []]
 ];
-const actWords = c => ((c.activity || '') + ' ' + ((getInd(c) || {}).n || '')).toLowerCase().split(/[^a-z]+/).filter((w, i, a) => w.length > 3 && !/^(with|from|other|general|services?|business|shop|works?|unit)$/.test(w) && a.indexOf(w) === i);
+const actWords = c => ((c.activity || '') + ' ' + ((getInd(c) || {}).n || '') + ' ' + actRoots(c.activity)).toLowerCase().split(/[^a-z]+/).filter((w, i, a) => w.length > 3 && !/^(with|from|other|general|services?|business|shop|works?|unit)$/.test(w) && a.indexOf(w) === i);
 function learnGet() { try { return JSON.parse(localStorage.getItem('finsuite.learn') || '{}') || {}; } catch (e) { return {}; } }
 // remembers, word by word of the activity, which heads were ticked (+1) or unticked (-1)
 function learnHead(c, sec, label, d) { const L = learnGet(), k = sec + '|' + label; actWords(c).forEach(w => { const o = L[w] = L[w] || {}; o[k] = Math.max(-5, Math.min(50, (o[k] || 0) + d)); if (!o[k]) delete o[k]; }); try { localStorage.setItem('finsuite.learn', JSON.stringify(L)); } catch (e) { } }
 function rzSuggest(c) {
-  const rz = (c.synth && c.synth.rz) || {}, has = { exp: rz.exp || [], dir: rz.dir || [] }, txt = (c.name || '') + ' ' + (c.activity || ''), ie = natureOf(c) === 'S' || natureOf(c) === 'A', L = learnGet(), words = actWords(c), out = [], seen = {};
+  const rz = (c.synth && c.synth.rz) || {}, has = { exp: rz.exp || [], dir: rz.dir || [] }, txt = (c.name || '') + ' ' + (c.activity || '') + ' ' + actRoots((c.name || '') + ' ' + (c.activity || '')), ie = natureOf(c) === 'S' || natureOf(c) === 'A', L = learnGet(), words = actWords(c), out = [], seen = {};
   const push = (sec, label, why) => { const k = sec + '|' + label.toLowerCase(); if (seen[k] || (sec === 'dir' && ie) || has[sec].some(x => x.toLowerCase() === label.toLowerCase())) return; seen[k] = 1; out.push({ sec, label, why }); };
   const sc = {}; words.forEach(w => Object.keys(L[w] || {}).forEach(k => { sc[k] = (sc[k] || 0) + L[w][k]; }));
   Object.keys(sc).filter(k => sc[k] > 0).sort((a, b) => sc[b] - sc[a]).slice(0, 12).forEach(k => { const i = k.indexOf('|'); push(k.slice(0, i), k.slice(i + 1), 'your earlier choice for similar businesses'); });

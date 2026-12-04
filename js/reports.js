@@ -6,7 +6,7 @@ const pc = v => v == null || !isFinite(v) ? '—' : v.toFixed(1) + '%';
 // wording of the activity in sentences. compromise (lib/compromise.min.js) tells whether the phrase starts with an action
 // ("manufacturing of paper cups") or names a trade ("hardware and paints retail"), so the sentence reads correctly either way.
 const actLow = act => String(act || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').split(' ').map(w => /^[A-Z0-9&\/-]{2,}$/.test(w) ? w : w.toLowerCase()).join(' ');
-function actIsAction(act) { const a = actLow(act); if (/^(manufactur|trading|dealing|running|providing|selling|processing|supplying|retailing|wholesaling|operating|undertaking|making|rendering|carrying)\w*\b/.test(a)) return true;
+function actIsAction(act) { const a = actLow(act), tg = teachGet()[a.toLowerCase()]; if (tg) return tg === 'act'; /* the user's own correction comes first */ if (/^(manufactur|trading|dealing|running|providing|selling|processing|supplying|retailing|wholesaling|operating|undertaking|making|rendering|carrying)\w*\b/.test(a)) return true;
   try { if (typeof nlp === 'function') { const first = nlp(a).terms().first(); return first.has('#Gerund') || (first.has('#Verb') && /ing$/.test(first.text())); } } catch (e) { } return /^\w+ing\b/.test(a); }
 function actPhrase(act, nw) { const a = actLow(act), action = actIsAction(act); return nw ? (action ? 'proposing to take up ' + a : 'proposing to set up a business of ' + a) : (action ? 'engaged in ' + a : 'engaged in the business of ' + a); }
 function myTable(A, rows, o) {
