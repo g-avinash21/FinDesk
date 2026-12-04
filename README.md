@@ -1,6 +1,6 @@
 # Fin Desk
 
-An offline workbench for preparing financial statements, CMA data and bank project reports for small Indian businesses: proprietorships, partnership firms / LLPs, professionals, and associations / trusts.
+An offline tool for preparing financial statements, CMA data and bank project reports for small Indian businesses: proprietorships, partnership firms / LLPs, professionals, and associations / trusts.
 
 It runs entirely in the browser. There is no server, no account and no internet connection; client data stays in the browser on your own computer.
 
