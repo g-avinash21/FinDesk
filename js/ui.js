@@ -21,7 +21,7 @@ const inp = (path, o) => { o = o || {}; const v = getPath(C(), path); return '<i
 const fld2 = (label, html, hint) => '<label class="f"><span>' + label + '</span>' + html + (hint ? '<small>' + hint + '</small>' : '') + '</label>';
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '4 Dec 2026, 1:50 PM'; // shown in the footer; change when the app is updated
+const BUILD = '4 Dec 2026, 1:58 PM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1]];
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
 const custLib = () => { try { return JSON.parse(localStorage.getItem('finsuite.heads') || '[]'); } catch (e) { return []; } };
@@ -342,4 +342,4 @@ function bind() {
   document.addEventListener('dragleave', () => { const d = document.getElementById('drop'); if (d) d.classList.remove('over'); });
   document.addEventListener('drop', async e => { if (!document.getElementById('drop')) return; e.preventDefault(); const fs = await entryFiles([...e.dataTransfer.items]); if (fs.length) await takeFiles(fs); });
 }
-window.addEventListener('DOMContentLoaded', () => { try { document.documentElement.dataset.theme = localStorage.getItem('finsuite.theme') === 'dark' ? 'dark' : 'light'; } catch (e) { } if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf.worker.min.js'; load(); bind(); refresh(); });
+window.addEventListener('DOMContentLoaded', () => { try { document.documentElement.dataset.theme = localStorage.getItem('finsuite.theme') === 'dark' ? 'dark' : 'light'; } catch (e) { } if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = window.FS_WORKER || 'lib/pdf.worker.min.js'; load(); bind(); refresh(); });
