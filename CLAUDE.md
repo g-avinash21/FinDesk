@@ -11,12 +11,12 @@ Offline HTML/JavaScript workbench for Indian financial statements, CMA data and 
 5. Heads with a nil or blank amount do not appear in the output.
 6. "Concept by Avinash G · Last updated" shows only in the app, never in print or Excel.
 7. Provisional means 1 April of the year up to the last completed month-end (on 4 Dec 2026 that is 30 Nov 2026), with passbook and loan figures as per actuals. Projected means estimated future years.
-8. Net profit is kept between 8% and 10% of turnover (or the band the user sets for the client) in every generated or projected year (associations / trusts excepted; actual books from Tally are never altered; stress tests are exempt).
+8. For a proprietorship only, net profit is kept between 8% and 10% of turnover (or the band the user sets for the client) in every generated or projected year (firms, companies, associations / trusts are not held to the band; for firms and companies profit still does not fall; actual books from Tally are never altered; stress tests are exempt).
 9. Fully offline: bundle any new resource under `lib/`.
 10. Projected figures move upward and smoothly: no income or expense head falls below the previous year or jumps wildly, and net profit does not fall (loan balances, loan interest and written down values reduce naturally). This holds with the Randomizer too.
 11. Generated amounts are multiples of 10; depreciation rates come only from the Income-tax list; Excel and PDF show only Profit & Loss, Balance Sheet and Annexures by default (Annexures in landscape).
 14. Manual mode is the default; TallyPrime controls appear only in Auto mode. The single-entry format is hidden unless asked for. Expense suggestions use generic head names only: never put anything from a client's files into the source.
-13. The Excel export always carries a visible `Trail` sheet stating every assumption, percentage and generated figure; it is never part of the PDF. Sample clients cannot be deleted.
+13. The Excel export always carries a visible `Trail` sheet stating every assumption, percentage and generated figure; it is never part of the PDF. Sample clients cannot be deleted. Depreciation in the Profit & Loss Account always equals Annexure II; interest on term deposits follows the deposits (Audit warns when it does not). New clients take the number of projected years last chosen (5 at first).
 12. TallyPrime is only ever read, in small steps with time limits, and the period is sent as `TYPE="Date"` (for example `01-Apr-2025`): plain `20250401` is ignored by TallyPrime and returns opening balances only.
 
 ## Layout

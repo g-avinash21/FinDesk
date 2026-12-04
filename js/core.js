@@ -266,7 +266,7 @@ function learnGet() { try { return JSON.parse(localStorage.getItem('finsuite.lea
 // remembers, word by word of the activity, which heads were ticked (+1) or unticked (-1)
 function learnHead(c, sec, label, d) { const L = learnGet(), k = sec + '|' + label; actWords(c).forEach(w => { const o = L[w] = L[w] || {}; o[k] = Math.max(-5, Math.min(50, (o[k] || 0) + d)); if (!o[k]) delete o[k]; }); try { localStorage.setItem('finsuite.learn', JSON.stringify(L)); } catch (e) { } }
 function rzSuggest(c) {
-  const rz = (c.synth && c.synth.rz) || {}, has = { exp: rz.exp || [], dir: rz.dir || [] }, txt = (c.name || '') + ' ' + (c.activity || '') + ' ' + ((getInd(c) || {}).n || ''), ie = natureOf(c) === 'S' || natureOf(c) === 'A', L = learnGet(), words = actWords(c), out = [], seen = {};
+  const rz = (c.synth && c.synth.rz) || {}, has = { exp: rz.exp || [], dir: rz.dir || [] }, txt = (c.name || '') + ' ' + (c.activity || ''), ie = natureOf(c) === 'S' || natureOf(c) === 'A', L = learnGet(), words = actWords(c), out = [], seen = {};
   const push = (sec, label, why) => { const k = sec + '|' + label.toLowerCase(); if (seen[k] || (sec === 'dir' && ie) || has[sec].some(x => x.toLowerCase() === label.toLowerCase())) return; seen[k] = 1; out.push({ sec, label, why }); };
   const sc = {}; words.forEach(w => Object.keys(L[w] || {}).forEach(k => { sc[k] = (sc[k] || 0) + L[w][k]; }));
   Object.keys(sc).filter(k => sc[k] > 0).sort((a, b) => sc[b] - sc[a]).slice(0, 12).forEach(k => { const i = k.indexOf('|'); push(k.slice(0, i), k.slice(i + 1), 'your earlier choice for similar businesses'); });
@@ -283,7 +283,9 @@ function rzHead(ind, label) { const hit = BASE_EXP.concat(ind.ex || []).find(x =
 // net profit is always kept between 8% and 10% of turnover (associations and trusts excepted)
 const NP_MIN = 8, NP_MAX = 10; // defaults; the user can set another band per client (assum.npMin / assum.npMax)
 function npBand(c) { const A = c.assum || {}, lo = blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0), hi = blank(A.npMax) ? Math.max(NP_MAX, lo) : +A.npMax || 0; return [lo, Math.max(lo, hi)]; }
-function npTarget(c) { const s = c.synth || {}, a = s.a || {}, ind = getInd(c); if (natureOf(c) === 'A') return blank(a.np) ? ind.np : +a.np; const [lo, hi] = npBand(c), v = blank(a.np) ? lo + (hi - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : +a.np; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
+// the net profit band is kept only for a proprietorship; firms, companies and associations take the figure entered or the industry norm
+const bandOn = c => natureOf(c) !== 'A' && statusOf(c) === 'proprietorship';
+function npTarget(c) { const s = c.synth || {}, a = s.a || {}, ind = getInd(c); if (!bandOn(c)) return blank(a.np) ? ind.np : +a.np; const [lo, hi] = npBand(c), v = blank(a.np) ? lo + (hi - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : +a.np; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
 // provisional = 1 April up to the last completed month-end (4 Dec 2026 -> 30 Nov 2026 = 8 months), unless the user fixes the months
 function provMonthsOf(c) { const A = c.assum || {}; if (!blank(A.provMonths)) return +A.provMonths || 12; const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
 function indHeads(ind, s) {
@@ -409,6 +411,7 @@ function distribute(total, prevLines, u, mk) { const R = x => Math.round(x / u) 
 /* seeded, reproducible variation: same client + seed + year + head => same figure every time */
 function seedRand(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } let a = h >>> 0;
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const INT_RE = /(fd|fixed deposit|term deposit|sb|saving).*interest|interest.*(fd|fixed|term dep|deposit|sb|saving)/i, FD_RE = /fixed deposit|\bfd\b|term deposit/i;
 function projectYear(c, prev, k, sch, tw, frac) {
   const A = c.assum, pr = prev.r, st = statusOf(c), nat = natureOf(c);
   const isProv = !!A.prov && k === 1, u = [1, 10, 100, 1000].indexOf(+A.round) >= 0 ? +A.round : 10, rn = x => Math.round((+x || 0) / u) * u, fr = frac || 1;
@@ -427,7 +430,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
     if (l.rule && (l.rule !== 'infl' || l.cust) && /^(sales|direct|indirect|income)$/.test(l.sec)) { cust.push(l); continue; } // custom projection rule on this head
     switch (l.sec) {
       case 'sales': cp(l, l.amt * (prev.lines.filter(x => x.sec === 'sales').length > 1 ? sJ(l) : sf), 1); break;
-      case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') ? l.amt : l.amt * sJ(l), 1); break;
+      case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') || INT_RE.test(l.label || '') ? l.amt : l.amt * sJ(l), 1); break; // interest follows the deposit (which is carried at the same balance), not the turnover
       case 'direct': cp(l, l.amt * sJ(l), 1); break;
       case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : l.amt * eJ(l), 1); break;
       case 'purchases': pPur.push(l); break;
@@ -480,10 +483,10 @@ function projectYear(c, prev, k, sch, tw, frac) {
     const loG = 1 + Math.min(0.02, xg / 2 || 0.01), hiG = 1 + Math.max(0.12, xg * 2.5), pv = id => { const x = prev.lines.find(q => q.id === id); return x ? +x.amt || 0 : 0; };
     const bd = adj.map(l => { const p = smooth ? pv(l.id) : 0; return p > 0 ? [rn(p * loG), rn(p * hiG)] : [rn(l.amt * 0.5), rn(l.amt * 1.5)]; });
     adj.forEach((l, i) => { l.amt = Math.min(bd[i][1], Math.max(bd[i][0], l.amt)); });
-    if (nat !== 'A' && A.npBand !== false) { const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
-      if (rev > 0) { const [lo, hi] = npBand(c), w = Math.min(0.6, (hi - lo) / 2), pEarn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
-        const loE = Math.min(hi, Math.max(lo, smooth && pEarn > 0 ? pEarn * 1.02 / rev * 100 : 0)), pct = r0.np / rev * 100, tgt = pct < loE ? Math.min(hi, loE + Math.abs(jit('npb', w))) : pct > hi ? Math.max(loE, hi - Math.abs(jit('npb', w))) : null;
-        if (tgt != null) { const tot = sum(adj.map(l => l.amt)), delta = rn(r0.np - tgt / 100 * rev), Tmin = sum(bd.map(b => b[0])), Tmax = sum(bd.map(b => b[1])), d1 = Math.min(Tmax, Math.max(Tmin, tot + delta)) - tot;
+    if (nat !== 'A' && A.npBand !== false) { /* the 8% to 10% band is for a proprietorship; for a firm or company only the rule that profit does not fall is kept */ const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
+      if (rev > 0) { const [lo, hi] = bandOn(c) ? npBand(c) : [0, 100], w = Math.min(0.6, (hi - lo) / 2), PP = 0, pEarn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
+        const loE = Math.min(hi, Math.max(lo, smooth && pEarn > 0 ? pEarn * 1.02 / rev * 100 : 0)), pct = (r0.np - PP) / rev * 100, tgt = pct < loE ? Math.min(hi, loE + Math.abs(jit('npb', w))) : pct > hi ? Math.max(loE, hi - Math.abs(jit('npb', w))) : null;
+        if (tgt != null) { const tot = sum(adj.map(l => l.amt)), delta = rn(r0.np - PP - tgt / 100 * rev), Tmin = sum(bd.map(b => b[0])), Tmax = sum(bd.map(b => b[1])), d1 = Math.min(Tmax, Math.max(Tmin, tot + delta)) - tot;
           if (d1 < 0 && tot > Tmin) adj.forEach((l, i) => { l.amt = rn(l.amt - (l.amt - bd[i][0]) * -d1 / (tot - Tmin)); });
           else if (d1 > 0 && Tmax > tot) adj.forEach((l, i) => { l.amt = rn(l.amt + (bd[i][1] - l.amt) * d1 / (Tmax - tot)); });
           const rem = delta - (sum(adj.map(l => l.amt)) - tot), pl = y.lines.filter(l => l.sec === 'purchases' && l.amt > 0), pt = sum(pl.map(l => l.amt)), tgl = pl.length && pt + rem > pt * 0.3 ? pl : adj, tt = sum(tgl.map(l => l.amt)); let acc = 0;
@@ -512,6 +515,12 @@ function buildYears(c, tw) {
   b.r = compute(b, c); const Y = [b];
   for (let k = 1; k <= n; k++) Y.push(projectYear(c, Y[k - 1], k, sch, tw));
   const pm = provMonthsOf(c); let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
+  // provisional period: the bank balance is taken as per the passbook when it is entered; the difference is capital introduced or drawings
+  if (part && !blank(A.provBank) && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { const bl = part.lines.find(l => l.sec === 'bank' && l.src === 'plug'), od = part.lines.find(l => l.key === 'odAuto');
+    if (bl) { const d = r2((+A.provBank || 0) - (bl.amt - (od ? od.amt : 0))); if (od) part.lines.splice(part.lines.indexOf(od), 1); bl.amt = r2(+A.provBank || 0); bl.src = 'passbook';
+      if (part.partners && part.partners.length) { const tr = sum(part.partners.map(p => p.ratio)) || 1; let acc = 0; part.partners.forEach((p, i) => { const v = i === part.partners.length - 1 ? r2(d - acc) : Math.round(d * p.ratio / tr); acc += v; if (v >= 0) p.add = (p.add || 0) + v; else p.draw = (p.draw || 0) - v; }); }
+      else if (part.cap) { if (d >= 0) part.cap.add = (part.cap.add || 0) + d; else part.cap.draw = (part.cap.draw || 0) - d; }
+      part.r = compute(part, c); } }
   return { Y, sch, n, part };
 }
 
@@ -557,6 +566,11 @@ function audit(c, B) {
     yy.lines.filter(l => l.sec === 'bank' && l.amt < 0).forEach(l => add('warn', 'Bank balance is negative — ' + yy.label, l.label + ' ' + inr(l.amt) + '. A credit balance is an overdraft: show under Secured Loans.'));
     if (yy.r.capitalTotal < 0) add('err', 'Negative capital — ' + yy.label, 'Closing capital ' + inr(yy.r.capitalTotal) + '. Review drawings or losses.'); });
   if (r.capOpen < 0) add('warn', 'Opening capital is negative', 'Derived opening capital ' + inr(r.capOpen) + '. Lock a realistic opening capital or correct the asset/liability anchors.');
+  // later years: interest on term deposits must agree with the deposits held at the start of that year
+  B.Y.forEach((yy, i) => { if (!i) return; const P = B.Y[i - 1].lines, isI = l => l.sec === 'income' && (/^(fdInt|fdAutoInt)$/.test(l.key || '') || (FD_RE.test(l.label || '') && /interest/i.test(l.label || ''))), isD = l => l.sec !== 'income' && l.sec !== 'indirect' && (/^(fd|fdAuto)$/.test(l.key || '') || FD_RE.test(l.label || ''));
+    const ii = sum(yy.lines.filter(isI).map(l => l.amt)), dd = sum(P.filter(isD).map(l => l.amt)), rt = dd > 0 ? ii / dd * 100 : 0;
+    if (ii > 0 && dd <= 0) add('warn', 'Interest on term deposits without a deposit (' + yy.label + ')', 'Interest of ' + inr(ii) + ' is shown but no term deposit stands at the start of the year.');
+    else if (dd > 0 && (rt < 2 || rt > 12)) add('warn', 'Interest on term deposits does not agree with the deposits (' + yy.label + ')', 'Interest ' + inr(ii) + ' on deposits of ' + inr(dd) + ' works out to ' + rt.toFixed(1) + '% a year.'); });
   const fdI = has('fdInt'), fd = has('fd'), sbI = has('sbInt'), ra = has('rentAdv'), rent = has('rent');
   if (fdI > 0 && !fd) add('warn', 'FD interest without a Fixed Deposit asset', 'Interest on FD ' + inr(fdI) + ' is in income but no Fixed Deposit appears under Investments.');
   if (fd > 0 && !fdI) add('warn', 'Fixed Deposit without FD interest', 'FD of ' + inr(fd) + ' on the Balance Sheet but no interest income is recognised (accrued interest missing?).');

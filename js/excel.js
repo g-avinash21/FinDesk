@@ -22,7 +22,8 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
   const fa0 = (isP ? 4 + B.Y.length * (Pmax + 7) : 10) + 2, faL = i => { const s = fa0 + 2 + i * (Nmax + 4); return { s, t: s + 2 + B.Y[i].r.fa.rows.length, row: j => s + 2 + j }; };
   const loanSh = {}; B.sch.forEach(({ l, s }, j) => { if (l.kind !== 'OD' && s.rows.length) loanSh[l.id] = { name: 'Loan_' + (j + 1), l, s }; });
   const tlLoans = i => Object.values(loanSh).filter(x => i >= (+x.l.fromYear || 0));
-  const WP = [], WBS = [], KFS = []; let wsAnx, wsSch; B.Y.forEach((y, i) => { WP[i] = sheet(names[i]); WBS[i] = sheet(bnames[i]); if (i === 0) { wsAnx = sheet(CAP, true); if (stmtModel(c, y).scheds.length) wsSch = sheet('Schedules', B.Y.length > 4); } });
+  const WP = [], WBS = [], KFS = []; let wsAnx, wsSch, wsPP, wsPB; B.Y.forEach((y, i) => { if (i === 1 && B.part && B.part.months) { const pe = partEnd(c, B.part.months); wsPP = sheet((ie ? 'I&E ' : 'P&L ') + 'to ' + pe); wsPB = sheet('BS as on ' + pe); } WP[i] = sheet(names[i]); WBS[i] = sheet(bnames[i]); if (i === 0) { wsAnx = sheet(CAP, true); if (stmtModel(c, y).scheds.length) wsSch = sheet('Schedules', B.Y.length > 4); } });
+  const MSC = B.Y.map(y => stmtModel(c, y).scheds), SCHT = []; if (wsSch) { let r = 4; MSC[0].forEach((s0, k) => { const labs = []; MSC.forEach(m => ((m[k] || {}).rows || []).forEach(x => { if (labs.indexOf(x.label) < 0) labs.push(x.label); })); SCHT[k] = r + 2 + labs.length; r = SCHT[k] + 2; }); } // total row of each schedule, so the statements can point to it
   const ctx = { np: [], cs: [] }, KROW = {}; XKEYS.forEach((k, j) => { KROW[k[0]] = 6 + j; });
 
   /* ---- year sheets ---- */
@@ -31,6 +32,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
     const m = stmtModel(c, y), T = {}, ID = {}; let r = 1;
     const head = t => { [[c.name.toUpperCase(), 1, 14], [c.address || '', 0], [idl, 0], [t, 1]].forEach(([s, b, sz]) => { if (!s) return; ws.mergeCells(r, 1, r, 4); put(ws, 'A' + r, s, { b, al: 'center', sz }); r++; }); r++; };
     const fx = (x, j, arr, s, e, tot, ac, oc, isBS) => { const v = x.amt, cl = capL(i), fl = faL(i);
+      if (x.sch && wsSch && x.src !== 'plug') { const k = MSC[i].findIndex(z => z.n === x.sch.n); if (k >= 0 && SCHT[k] && MSC[0][k] && MSC[0][k].title === MSC[i][k].title && Math.abs((MSC[i][k].total || 0) - v) < 1) return F(q('Schedules') + colL(i) + SCHT[k], v); }
       switch (x.tag) {
         case 'openStock': if (i > 0 && ctx.cs[i - 1] && arr.filter(z => z.tag === 'openStock').length === 1) return F(ctx.cs[i - 1], v); break;
         case 'dep': if (y.r.fa.rows.length) return F(q(FAS) + 'H' + fl.t, v); break;
@@ -65,12 +67,27 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
     void keyTop;
   });
 
+  /* ---- provisional period as on date (values as shown on screen; the year sheets carry the full-year estimate with formulas) ---- */
+  if (wsPP) { const y = B.part, m = stmtModel(c, y), pe = partEnd(c, y.months);
+    const draw = (ws, t, blocks, hl, hr) => { [44, 17, 44, 17].forEach((x, j) => { ws.getColumn(j + 1).width = x; }); let r = 1;
+      [[c.name.toUpperCase(), 1, 14], [c.address || '', 0], [idl, 0], [t, 1]].forEach(([s, b, sz]) => { if (!s) return; ws.mergeCells(r, 1, r, 4); put(ws, 'A' + r, s, { b, al: 'center', sz }); r++; }); r++;
+      [hl, 'Amount', hr, 'Amount'].forEach((h, j) => put(ws, 'ABCD'[j] + r, h, { b: 1, al: 'center', box: 'all' })); r++;
+      blocks.forEach(b => { const s = r, e = s + Math.max(b.left.length, b.right.length, 1) - 1, tot = e + 1;
+        for (let row = s; row <= e; row++) 'ABCD'.split('').forEach(k => { put(ws, k + row, undefined, k === 'B' || k === 'D' ? { n: 1 } : {}); bx(ws, k + row, 'lr'); });
+        const side = (arr, lc, ac) => arr.forEach((x, j) => { const row = s + j; if (x.t === 's') return; if (x.t !== 'i') { put(ws, lc + row, x.label, x.t === 'h' ? { b: 1, u: 1 } : { it: 1 }); bx(ws, lc + row, 'lr'); return; } put(ws, lc + row, x.label); bx(ws, lc + row, 'lr'); put(ws, ac + row, x.amt, { n: 1 }); bx(ws, ac + row, 'lr'); });
+        side(b.left, 'A', 'B'); side(b.right, 'C', 'D'); const tv = a => sum(a.filter(x => x.t === 'i').map(x => x.amt));
+        put(ws, 'A' + tot, '', { box: 'tot' }); put(ws, 'C' + tot, '', { box: 'tot' }); put(ws, 'B' + tot, F('SUM(B' + s + ':B' + e + ')', tv(b.left)), { n: 1, b: 1, box: 'tot' }); put(ws, 'D' + tot, F('SUM(D' + s + ':D' + e + ')', tv(b.right)), { n: 1, b: 1, box: 'tot' }); r = tot + 1; });
+      ws.pageSetup.printArea = 'A1:D' + (r - 1); };
+    draw(wsPP, stmtTitle(c, y) + ' for the ' + y.months + ' months ended ' + pe, m.blocks, ie ? 'Expenditure' : 'Particulars', ie ? 'Income' : 'Particulars');
+    draw(wsPB, (y.kind !== 'Actual' ? y.kind + ' ' : '') + 'Balance Sheet as on ' + pe, [{ left: m.bl, right: m.br }], 'Liabilities', 'Assets'); }
+
   /* ---- Annexure I ---- */
   { const ws = wsAnx; title(ws, isP ? 'Annexure I — Partners\' Capital and Current Accounts' : 'Annexure I — Capital Account', Math.max(9, isP ? 11 : B.Y.length + 1));
     if (!isP) { ws.getColumn(1).width = 34; put(ws, 'A4', 'Particulars', { b: 1, box: 'all' });
       ['Opening balance', 'Add: Net profit for the year', 'Add: Capital introduced', 'Less: Drawings', 'Closing balance'].forEach((t, j) => put(ws, 'A' + (5 + j), t, { box: 'all', b: j === 4 }));
       B.Y.forEach((y, i) => { const k = colL(i), r = y.r; ws.getColumn(i + 2).width = 16; put(ws, k + '4', yEnd(y), { b: 1, al: 'center', box: 'all' });
         put(ws, k + '5', i ? F(colL(i - 1) + '9', r.capOpen) : r.capOpen, { n: 1, box: 'all' }); put(ws, k + '6', F(ctx.np[i], r.np), { n: 1, box: 'all' }); put(ws, k + '7', r.capAdd, { n: 1, box: 'all' }); put(ws, k + '8', r.draw, { n: 1, box: 'all' }); put(ws, k + '9', F(k + '5+' + k + '6+' + k + '7-' + k + '8', r.capClose), { n: 1, b: 1, box: 'all' }); });
+      [[7, 'capAdd'], [8, 'draw']].forEach(([rw, k]) => { if (!B.Y.some(y => Math.abs(+y.r[k] || 0) >= 0.5)) ws.getRow(rw).hidden = true; }); // nil rows are not shown
     } else { [26, 9, 15, 15, 14, 9, 14, 15, 15, 14, 16].forEach((w, j) => { ws.getColumn(j + 1).width = w; });
       B.Y.forEach((y, i) => { const L = capL(i), ps = y.r.partners, s = L.s, t = L.t, f0 = s + 2, f1 = t - 1, P = i ? capL(i - 1) : null, same = i && B.Y[i - 1].r.partners.length === ps.length;
         put(ws, 'A' + s, (y.kind !== 'Actual' ? y.kind + ' — ' : '') + 'Year ended ' + yEnd(y), { b: 1 });
@@ -92,7 +109,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
       rows.forEach((b, j) => { const r = f0 + j, calc = Math.round(Math.max(0, b.open + b.add1 - b.del) * b.rate / 100 + b.add2 * b.rate / 200);
         put(ws, 'A' + r, b.name, { box: 'all' }); put(ws, 'B' + r, i && PR[j] && PR[j].name === b.name ? F('I' + faL(i - 1).row(j), b.open) : b.open, { n: 1, box: 'all' }); put(ws, 'C' + r, b.add1, { n: 1, box: 'all' }); put(ws, 'D' + r, b.add2, { n: 1, box: 'all' }); put(ws, 'E' + r, b.del, { n: 1, box: 'all' });
         put(ws, 'F' + r, F('B' + r + '+C' + r + '+D' + r + '-E' + r, b.gross), { n: 1, box: 'all' }); put(ws, 'G' + r, b.rate, { box: 'all', fmt: '0.00' });
-        put(ws, 'H' + r, calc === b.dep ? F('ROUND(MAX(0,B' + r + '+C' + r + '-E' + r + ')*G' + r + '/100+D' + r + '*G' + r + '/200,0)', b.dep) : b.dep, { n: 1, box: 'all' }); put(ws, 'I' + r, F('F' + r + '-H' + r, b.close), { n: 1, box: 'all' }); });
+        put(ws, 'H' + r, calc === b.dep ? F('ROUND(MAX(0,B' + r + '+C' + r + '-E' + r + ')*G' + r + '/100+D' + r + '*G' + r + '/200,0)', b.dep) : b.dep, { n: 1, box: 'all' }); put(ws, 'I' + r, F('F' + r + '-H' + r, b.close), { n: 1, box: 'all' }); if (![b.open, b.add1, b.add2, b.del, b.dep, b.close].some(z => Math.abs(+z || 0) >= 0.5)) ws.getRow(r).hidden = true; });
       put(ws, 'A' + L.t, 'Total', { b: 1, box: 'all' }); 'BCDEFGHI'.split('').forEach(k => put(ws, k + L.t, k === 'G' ? '' : rows.length ? F('SUM(' + k + f0 + ':' + k + f1 + ')') : 0, { n: 1, b: 1, box: 'all' })); }); }
 
   /* ---- Schedules (only when the break-ups are shown on a separate page): one block per schedule, a column per year ---- */
@@ -162,10 +179,10 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
       ['Drawings as % of profit', blank(a.drawPct) ? '25% to 50% of profit' : +a.drawPct], ['Projected figures rounded to', 'Rs. ' + ([1, 10, 100, 1000].indexOf(+a.round) >= 0 ? +a.round : 10)], ['Depreciation', 'Written down value method at Income-tax rates; half rate on additions used for less than 180 days'], ['Income-tax', 'No provision for income-tax is made in these statements'],
       ['How this workbook calculates', 'Totals, gross profit, net profit, depreciation, capital, loan interest and balances, the bank balance in projected years, CMA, DSCR and ratios are formulas. Individual income and expense heads are entered values; change any of them and everything downstream recalculates.']].forEach(([k, v], j) => { put(ws, 'A' + (4 + j), k, { box: 'all' }); const cl = put(ws, 'B' + (4 + j), v, { box: 'all' }); cl.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' }; te = 5 + j; });
     // the trail: everything that was assumed or generated, stated openly (Excel only; never printed in the PDF)
-    { const s = c.synth || {}, syn = c.mode === 'synth', rzOn = syn && s.rz && s.rz.on, band = npBand(c), assoc = natureOf(c) === 'A', y0 = B.Y[0], fixedHeads = syn ? Object.keys(s.ov || {}).map(k => { const l = y0.lines.find(x => x.key === k); return l ? l.label + ' ' + inr(l.amt) : null; }).filter(Boolean) : [];
+    { const s = c.synth || {}, syn = c.mode === 'synth', rzOn = syn && s.rz && s.rz.on, band = npBand(c), assoc = !bandOn(c), y0 = B.Y[0], fixedHeads = syn ? Object.keys(s.ov || {}).map(k => { const l = y0.lines.find(x => x.key === k); return l ? l.label + ' ' + inr(l.amt) : null; }).filter(Boolean) : [];
       const sc = c.sched || {}, schN = [sc.creditors, sc.debtors].concat((sc.more || []).map(m => m && m.rows)).filter(l => (l || []).some(p => p && p.item && +p.amt)).length;
       [['Source of base-year figures', syn ? (rzOn ? 'Generated by the Randomizer from the turnover and the target net profit; not taken from books of account' : 'Derived from the key figures entered (turnover, fixed assets, deposits) and industry norms; not taken from books of account') : 'Books: ledger balances from TallyPrime, documents or manual entry'],
-        ['Net profit band applied', assoc ? 'Not applied (association / trust)' : band[0] + '% to ' + band[1] + '% of turnover, in every generated and projected year'],
+        ['Net profit band applied', assoc ? 'Not applied (kept for a proprietorship only)' : band[0] + '% to ' + band[1] + '% of turnover, in every generated and projected year'],
         syn && !assoc ? ['Target net profit % used for the base year', npTarget(c) + '%' + (blank((s.a || {}).np) ? ' (picked within the band)' : ' (entered)')] : null,
         syn ? ['Gross profit % asked for', blank((s.a || {}).gp) ? ind.gp + '% (industry norm)' : +s.a.gp + '% (entered)'] : null,
         y0.gpUp ? ['Gross profit % raised', 'From ' + y0.gpUp[0] + '% to ' + y0.gpUp[1] + '%, because the lower figure could not carry the target net profit'] : null,
@@ -173,7 +190,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
         syn ? ['Amounts fixed by hand (not generated)', fixedHeads.length ? fixedHeads.join('; ') : 'None'] : null,
         syn ? ['Generated amounts', 'Spread at random over the heads within set ranges and rounded to Rs. ' + ([1, 10, 100, 1000].indexOf(+a.round) >= 0 ? +a.round : 10) + '; variation set ' + (+s.seed || 0)] : null,
         ['Rule for projected years', 'Each income and expense head rises over the previous year within a moderate range; net profit is not allowed to fall; the bank balance is the balancing figure'],
-        B.part ? ['Provisional year', (B.part.months || 12) + ' months of the year taken as on date; the Excel sheets show the full-year estimate'] : null,
+        B.part ? ['Provisional year', (B.part.months || 12) + ' months of the year taken as on date in the sheets marked with that date (' + (blank(a.provBank) ? 'bank balance is the balancing figure' : 'bank balance as per passbook, the difference taken to capital introduced / drawings') + '); the year sheets and Annexures carry the full-year estimate'] : null,
         ['Stock, debtors and creditors in projected years', 'Holding days as in the table below applied to cost of sales, turnover and purchases'],
         ['Schedules', schN ? schN + ' item(s) carry a break-up entered by the user; in projected years each row is scaled in the same proportion' : 'None'],
         ['Bank and party names', 'Only as entered by the user; none are generated']].filter(Boolean).forEach(([k, v]) => { put(ws, 'A' + te, k, { box: 'all' }); const cl = put(ws, 'B' + te, v, { box: 'all' }); cl.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' }; ws.mergeCells(te, 2, te, Math.max(2, Math.min(6, B.Y.length + 1))); ws.getRow(te).height = Math.max(18, Math.ceil(String(v).length / 85) * 15); te++; });

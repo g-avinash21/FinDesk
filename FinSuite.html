@@ -117,7 +117,7 @@ input.bare{height:auto;border-color:transparent;background:transparent;padding:1
 .T.one td,.T.kv td{border-bottom:1px solid #999}.T.sw td{width:50%;border-bottom:1px solid #000}
 .M{border:1px solid #000;font-size:11.5px}.M th{border:1px solid #000;padding:5px 7px;font-weight:600;text-align:right;vertical-align:bottom}.M th .k{font-weight:400;font-style:italic;font-size:11px}
 .M td{border-left:1px solid #000;border-right:1px solid #000;padding:3px 7px}.M td.h{font-weight:700;padding-top:7px}
-.M tr.tot td{font-weight:700;border-top:1px solid #000;border-bottom:1px solid #000}.M.mo{font-size:11.5px}
+.M tr.tot td{font-weight:700;border-top:1px solid #000;border-bottom:1px solid #000}.M td:first-child{min-width:21ch}.sheet{overflow-x:auto}.M.mo{font-size:11.5px}
 .sheet h3{font-size:14px;margin:16px 0 6px;font-weight:700}.sheet h4{color:#000;font-size:13px}
 .sheet .note{font-size:11.5px;color:#000}.sheet .lnk{font-size:12px}
 .sheet input,.sheet select{font-family:inherit;font-size:inherit}
@@ -138,7 +138,7 @@ pre{white-space:pre-wrap;font-size:11px}
  main{padding:0;max-width:none}
  .sheet{border:0;padding:14mm 12mm;margin:0;max-width:none;page-break-after:always;break-after:page;-webkit-box-decoration-break:clone;box-decoration-break:clone}
  .sheet:last-child{page-break-after:auto;break-after:auto}
- .sheet.wide,.sheet.anx{page:land;padding:12mm}.sheet.anx{break-inside:avoid;page-break-inside:avoid}
+ .sheet.wide,.sheet.anx{page:land;padding:12mm}.sheet{overflow:visible}.schb,.M tr.tot{break-inside:avoid;page-break-inside:avoid}.sh-head{break-after:avoid;page-break-after:avoid}thead{display:table-header-group}
  .cover{padding:70mm 14mm 0;min-height:0}
  .ed{border:0}input.bare,.sheet input,.sheet select{border:0;background:none;-webkit-appearance:none;appearance:none;padding:0}
  tr{page-break-inside:avoid}h3,h4{page-break-after:avoid}
@@ -545,7 +545,7 @@ function learnGet() { try { return JSON.parse(localStorage.getItem('finsuite.lea
 // remembers, word by word of the activity, which heads were ticked (+1) or unticked (-1)
 function learnHead(c, sec, label, d) { const L = learnGet(), k = sec + '|' + label; actWords(c).forEach(w => { const o = L[w] = L[w] || {}; o[k] = Math.max(-5, Math.min(50, (o[k] || 0) + d)); if (!o[k]) delete o[k]; }); try { localStorage.setItem('finsuite.learn', JSON.stringify(L)); } catch (e) { } }
 function rzSuggest(c) {
-  const rz = (c.synth && c.synth.rz) || {}, has = { exp: rz.exp || [], dir: rz.dir || [] }, txt = (c.name || '') + ' ' + (c.activity || '') + ' ' + ((getInd(c) || {}).n || ''), ie = natureOf(c) === 'S' || natureOf(c) === 'A', L = learnGet(), words = actWords(c), out = [], seen = {};
+  const rz = (c.synth && c.synth.rz) || {}, has = { exp: rz.exp || [], dir: rz.dir || [] }, txt = (c.name || '') + ' ' + (c.activity || ''), ie = natureOf(c) === 'S' || natureOf(c) === 'A', L = learnGet(), words = actWords(c), out = [], seen = {};
   const push = (sec, label, why) => { const k = sec + '|' + label.toLowerCase(); if (seen[k] || (sec === 'dir' && ie) || has[sec].some(x => x.toLowerCase() === label.toLowerCase())) return; seen[k] = 1; out.push({ sec, label, why }); };
   const sc = {}; words.forEach(w => Object.keys(L[w] || {}).forEach(k => { sc[k] = (sc[k] || 0) + L[w][k]; }));
   Object.keys(sc).filter(k => sc[k] > 0).sort((a, b) => sc[b] - sc[a]).slice(0, 12).forEach(k => { const i = k.indexOf('|'); push(k.slice(0, i), k.slice(i + 1), 'your earlier choice for similar businesses'); });
@@ -562,7 +562,9 @@ function rzHead(ind, label) { const hit = BASE_EXP.concat(ind.ex || []).find(x =
 // net profit is always kept between 8% and 10% of turnover (associations and trusts excepted)
 const NP_MIN = 8, NP_MAX = 10; // defaults; the user can set another band per client (assum.npMin / assum.npMax)
 function npBand(c) { const A = c.assum || {}, lo = blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0), hi = blank(A.npMax) ? Math.max(NP_MAX, lo) : +A.npMax || 0; return [lo, Math.max(lo, hi)]; }
-function npTarget(c) { const s = c.synth || {}, a = s.a || {}, ind = getInd(c); if (natureOf(c) === 'A') return blank(a.np) ? ind.np : +a.np; const [lo, hi] = npBand(c), v = blank(a.np) ? lo + (hi - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : +a.np; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
+// the net profit band is kept only for a proprietorship; firms, companies and associations take the figure entered or the industry norm
+const bandOn = c => natureOf(c) !== 'A' && statusOf(c) === 'proprietorship';
+function npTarget(c) { const s = c.synth || {}, a = s.a || {}, ind = getInd(c); if (!bandOn(c)) return blank(a.np) ? ind.np : +a.np; const [lo, hi] = npBand(c), v = blank(a.np) ? lo + (hi - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : +a.np; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
 // provisional = 1 April up to the last completed month-end (4 Dec 2026 -> 30 Nov 2026 = 8 months), unless the user fixes the months
 function provMonthsOf(c) { const A = c.assum || {}; if (!blank(A.provMonths)) return +A.provMonths || 12; const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
 function indHeads(ind, s) {
@@ -688,6 +690,7 @@ function distribute(total, prevLines, u, mk) { const R = x => Math.round(x / u) 
 /* seeded, reproducible variation: same client + seed + year + head => same figure every time */
 function seedRand(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } let a = h >>> 0;
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const INT_RE = /(fd|fixed deposit|term deposit|sb|saving).*interest|interest.*(fd|fixed|term dep|deposit|sb|saving)/i, FD_RE = /fixed deposit|\bfd\b|term deposit/i;
 function projectYear(c, prev, k, sch, tw, frac) {
   const A = c.assum, pr = prev.r, st = statusOf(c), nat = natureOf(c);
   const isProv = !!A.prov && k === 1, u = [1, 10, 100, 1000].indexOf(+A.round) >= 0 ? +A.round : 10, rn = x => Math.round((+x || 0) / u) * u, fr = frac || 1;
@@ -706,7 +709,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
     if (l.rule && (l.rule !== 'infl' || l.cust) && /^(sales|direct|indirect|income)$/.test(l.sec)) { cust.push(l); continue; } // custom projection rule on this head
     switch (l.sec) {
       case 'sales': cp(l, l.amt * (prev.lines.filter(x => x.sec === 'sales').length > 1 ? sJ(l) : sf), 1); break;
-      case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') ? l.amt : l.amt * sJ(l), 1); break;
+      case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') || INT_RE.test(l.label || '') ? l.amt : l.amt * sJ(l), 1); break; // interest follows the deposit (which is carried at the same balance), not the turnover
       case 'direct': cp(l, l.amt * sJ(l), 1); break;
       case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : l.amt * eJ(l), 1); break;
       case 'purchases': pPur.push(l); break;
@@ -759,10 +762,10 @@ function projectYear(c, prev, k, sch, tw, frac) {
     const loG = 1 + Math.min(0.02, xg / 2 || 0.01), hiG = 1 + Math.max(0.12, xg * 2.5), pv = id => { const x = prev.lines.find(q => q.id === id); return x ? +x.amt || 0 : 0; };
     const bd = adj.map(l => { const p = smooth ? pv(l.id) : 0; return p > 0 ? [rn(p * loG), rn(p * hiG)] : [rn(l.amt * 0.5), rn(l.amt * 1.5)]; });
     adj.forEach((l, i) => { l.amt = Math.min(bd[i][1], Math.max(bd[i][0], l.amt)); });
-    if (nat !== 'A' && A.npBand !== false) { const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
-      if (rev > 0) { const [lo, hi] = npBand(c), w = Math.min(0.6, (hi - lo) / 2), pEarn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
-        const loE = Math.min(hi, Math.max(lo, smooth && pEarn > 0 ? pEarn * 1.02 / rev * 100 : 0)), pct = r0.np / rev * 100, tgt = pct < loE ? Math.min(hi, loE + Math.abs(jit('npb', w))) : pct > hi ? Math.max(loE, hi - Math.abs(jit('npb', w))) : null;
-        if (tgt != null) { const tot = sum(adj.map(l => l.amt)), delta = rn(r0.np - tgt / 100 * rev), Tmin = sum(bd.map(b => b[0])), Tmax = sum(bd.map(b => b[1])), d1 = Math.min(Tmax, Math.max(Tmin, tot + delta)) - tot;
+    if (nat !== 'A' && A.npBand !== false) { /* the 8% to 10% band is for a proprietorship; for a firm or company only the rule that profit does not fall is kept */ const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
+      if (rev > 0) { const [lo, hi] = bandOn(c) ? npBand(c) : [0, 100], w = Math.min(0.6, (hi - lo) / 2), PP = 0, pEarn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
+        const loE = Math.min(hi, Math.max(lo, smooth && pEarn > 0 ? pEarn * 1.02 / rev * 100 : 0)), pct = (r0.np - PP) / rev * 100, tgt = pct < loE ? Math.min(hi, loE + Math.abs(jit('npb', w))) : pct > hi ? Math.max(loE, hi - Math.abs(jit('npb', w))) : null;
+        if (tgt != null) { const tot = sum(adj.map(l => l.amt)), delta = rn(r0.np - PP - tgt / 100 * rev), Tmin = sum(bd.map(b => b[0])), Tmax = sum(bd.map(b => b[1])), d1 = Math.min(Tmax, Math.max(Tmin, tot + delta)) - tot;
           if (d1 < 0 && tot > Tmin) adj.forEach((l, i) => { l.amt = rn(l.amt - (l.amt - bd[i][0]) * -d1 / (tot - Tmin)); });
           else if (d1 > 0 && Tmax > tot) adj.forEach((l, i) => { l.amt = rn(l.amt + (bd[i][1] - l.amt) * d1 / (Tmax - tot)); });
           const rem = delta - (sum(adj.map(l => l.amt)) - tot), pl = y.lines.filter(l => l.sec === 'purchases' && l.amt > 0), pt = sum(pl.map(l => l.amt)), tgl = pl.length && pt + rem > pt * 0.3 ? pl : adj, tt = sum(tgl.map(l => l.amt)); let acc = 0;
@@ -791,6 +794,12 @@ function buildYears(c, tw) {
   b.r = compute(b, c); const Y = [b];
   for (let k = 1; k <= n; k++) Y.push(projectYear(c, Y[k - 1], k, sch, tw));
   const pm = provMonthsOf(c); let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
+  // provisional period: the bank balance is taken as per the passbook when it is entered; the difference is capital introduced or drawings
+  if (part && !blank(A.provBank) && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { const bl = part.lines.find(l => l.sec === 'bank' && l.src === 'plug'), od = part.lines.find(l => l.key === 'odAuto');
+    if (bl) { const d = r2((+A.provBank || 0) - (bl.amt - (od ? od.amt : 0))); if (od) part.lines.splice(part.lines.indexOf(od), 1); bl.amt = r2(+A.provBank || 0); bl.src = 'passbook';
+      if (part.partners && part.partners.length) { const tr = sum(part.partners.map(p => p.ratio)) || 1; let acc = 0; part.partners.forEach((p, i) => { const v = i === part.partners.length - 1 ? r2(d - acc) : Math.round(d * p.ratio / tr); acc += v; if (v >= 0) p.add = (p.add || 0) + v; else p.draw = (p.draw || 0) - v; }); }
+      else if (part.cap) { if (d >= 0) part.cap.add = (part.cap.add || 0) + d; else part.cap.draw = (part.cap.draw || 0) - d; }
+      part.r = compute(part, c); } }
   return { Y, sch, n, part };
 }
 
@@ -836,6 +845,11 @@ function audit(c, B) {
     yy.lines.filter(l => l.sec === 'bank' && l.amt < 0).forEach(l => add('warn', 'Bank balance is negative — ' + yy.label, l.label + ' ' + inr(l.amt) + '. A credit balance is an overdraft: show under Secured Loans.'));
     if (yy.r.capitalTotal < 0) add('err', 'Negative capital — ' + yy.label, 'Closing capital ' + inr(yy.r.capitalTotal) + '. Review drawings or losses.'); });
   if (r.capOpen < 0) add('warn', 'Opening capital is negative', 'Derived opening capital ' + inr(r.capOpen) + '. Lock a realistic opening capital or correct the asset/liability anchors.');
+  // later years: interest on term deposits must agree with the deposits held at the start of that year
+  B.Y.forEach((yy, i) => { if (!i) return; const P = B.Y[i - 1].lines, isI = l => l.sec === 'income' && (/^(fdInt|fdAutoInt)$/.test(l.key || '') || (FD_RE.test(l.label || '') && /interest/i.test(l.label || ''))), isD = l => l.sec !== 'income' && l.sec !== 'indirect' && (/^(fd|fdAuto)$/.test(l.key || '') || FD_RE.test(l.label || ''));
+    const ii = sum(yy.lines.filter(isI).map(l => l.amt)), dd = sum(P.filter(isD).map(l => l.amt)), rt = dd > 0 ? ii / dd * 100 : 0;
+    if (ii > 0 && dd <= 0) add('warn', 'Interest on term deposits without a deposit (' + yy.label + ')', 'Interest of ' + inr(ii) + ' is shown but no term deposit stands at the start of the year.');
+    else if (dd > 0 && (rt < 2 || rt > 12)) add('warn', 'Interest on term deposits does not agree with the deposits (' + yy.label + ')', 'Interest ' + inr(ii) + ' on deposits of ' + inr(dd) + ' works out to ' + rt.toFixed(1) + '% a year.'); });
   const fdI = has('fdInt'), fd = has('fd'), sbI = has('sbInt'), ra = has('rentAdv'), rent = has('rent');
   if (fdI > 0 && !fd) add('warn', 'FD interest without a Fixed Deposit asset', 'Interest on FD ' + inr(fdI) + ' is in income but no Fixed Deposit appears under Investments.');
   if (fd > 0 && !fdI) add('warn', 'Fixed Deposit without FD interest', 'FD of ' + inr(fd) + ' on the Balance Sheet but no interest income is recognised (accrued interest missing?).');
@@ -1338,6 +1352,7 @@ function postDoc(c, d) {
 <script>/* FinSuite UI: state, shell, Setup, Data Intake, Financials, Audit */
 'use strict';
 const LS = 'finsuite.v1';
+function defYears() { let n = 5; try { n = +localStorage.getItem('finsuite.years') || 5; } catch (e) { } return Math.min(10, Math.max(1, n)); } // projected years for a new client: the number last chosen
 let DB = { clients: [], cur: null }, B = null, UI = { tab: 'home', fin: 'stmt', cma: 'assum', yr: 0, unit: 'r', msg: '', log: [], page: 0, catF: '' };
 const C = () => DB.clients.find(c => c.id === DB.cur);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
@@ -1348,9 +1363,10 @@ const yEnd = y => '31.03.' + (parseInt(y.label, 10) + 1);
 function newClient(o) {
   return Object.assign({ id: uid(), name: 'New Client', address: '', pan: '', gstin: '', activity: '', fy: '2025-26', baseKind: 'Estimated', mode: 'synth', statusHint: 'proprietorship',
     synth: { a: { sales: 0, fixedAssets: 0, rentAdv: 0, fd: 0, depMonths: 10 }, ov: {}, srcOv: {}, extra: [], partners: [] }, base: { lines: [], fa: [], cap: { open: 0, add: 0, draw: 0 }, partners: [] },
-    loans: [], assum: { years: 5, prov: false, g: 10, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] }, docs: [], bank: [], dpr: { notes: {} }, proj: null }, o || {});
+    loans: [], assum: { years: defYears(), prov: false, g: 10, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] }, docs: [], bank: [], dpr: { notes: {} }, proj: null }, o || {});
 }
-try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { } // ask the browser not to evict saved clients
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+try { if (tmode() === 'auto') tFetch(bridgeCfg().url + '/api/ping', { cache: 'no-store' }, 2500).then(r => { UI.bridgeOk = !!r.ok; }, () => { UI.bridgeOk = false; }).then(() => { if (typeof refresh === 'function' && B) refresh(); }); } catch (e) { } // ask the browser not to evict saved clients
 function save() { try { localStorage.setItem(LS, JSON.stringify(DB)); } catch (e) { UI.msg = 'Could not save to browser storage (too large). Use Backup to keep a copy.'; } }
 function load() { try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d && d.clients && d.clients.length) DB = d; } catch (e) { } if (!DB.clients.length) { DB.clients.push(sample(1)); DB.cur = DB.clients[0].id; } if (!C()) DB.cur = DB.clients[0].id; }
 function setPath(o, path, v) { const p = path.split('.'); for (let i = 0; i < p.length - 1; i++) { if (o[p[i]] == null) o[p[i]] = isNaN(p[i + 1]) ? {} : []; o = o[p[i]]; } o[p[p.length - 1]] = v; }
@@ -1364,7 +1380,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '4 Dec 2026, 3:14 PM'; // shown in the footer; change when the app is updated
+const BUILD = '4 Dec 2026, 3:28 PM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1]];
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
 const custLib = () => { try { return JSON.parse(localStorage.getItem('finsuite.heads') || '[]'); } catch (e) { return []; } };
@@ -1374,7 +1390,7 @@ const badge = s => s && s !== 'industry' ? '<span class="badge b-' + s + '">' + 
 function sample(n) {
   if (n === 1) return newClient({ name: 'Sri Venkateshwara Hardware & Paints', address: 'No. 14, Market Road, Yelahanka, Bengaluru - 560064', pan: 'ABCPV1234K', activity: 'Hardware and paints retail', baseKind: 'Estimated', sampleNo: 1,
     synth: { a: { sales: 12000000, fixedAssets: 500000, rentAdv: 200000, fd: 0, depMonths: 10 }, ov: {}, srcOv: {}, extra: [], partners: [] },
-    loans: [{ id: 'ln1', name: 'Term Loan', kind: 'TL', amount: 2500000, rate: 10.5, months: 84, morat: 0, fromYear: 0, startMonth: 0 }], assum: { years: 10, prov: false, g: 9, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] }, proj: { bizMode: 'existing', facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null } });
+    loans: [{ id: 'ln1', name: 'Term Loan', kind: 'TL', amount: 2500000, rate: 10.5, months: 84, morat: 0, fromYear: 0, startMonth: 0 }], assum: { years: 5, prov: false, g: 9, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [] }, proj: { bizMode: 'existing', facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null } });
   if (n === 2) {
     const L = (sec, label, amt, key, id) => ({ id: id || uid(), sec, label, amt, key: key || keyOf(sec, label), src: 'manual' });
     const c = newClient({ name: 'Mahalakshmi Flour Mills', address: 'Sy. No. 42/3, APMC Yard Road, Tumakuru - 572101', pan: 'AAMFM1234K', gstin: '29AAMFM1234K1Z5', activity: 'Flour mill', mode: 'manual', baseKind: 'Actual', statusHint: 'partnership', sampleNo: 2,
@@ -1410,7 +1426,7 @@ function refresh() {
   const wm = '<button class="wm" data-act="tab" data-arg="home" title="Home: all clients">' + LOGO + 'FinSuite Desk</button>';
   let h = UI.tab === 'home' ? '<header class="tb no-print"><div class="tb-l">' + wm + '</div><nav class="tb-c"></nav><div class="tb-r"><button class="btn" data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button><button class="btn pri" data-act="newClient">New client</button></div></header><div class="wrap narrow">' : '<header class="tb no-print"><div class="tb-l">' + wm + '<span class="sep">/</span><select data-chg="selClient" class="clsel" title="Switch client">' + DB.clients.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><select class="clsel fy" data-p="fy" title="Financial year of the base statements">' + (() => { const y1 = new Date().getFullYear() + 1, L = []; for (let y = y1; y >= y1 - 9; y--) L.push(y + '-' + String((y + 1) % 100).padStart(2, '0')); if (!L.includes(c.fy)) L.unshift(c.fy); return L.map(v => '<option value="' + esc(v) + '"' + (v === c.fy ? ' selected' : '') + '>FY ' + esc(v) + '</option>').join(''); })() + '</select></div>' +
     '<nav class="tb-c">' + (UI.tab === 'fin' ? FT.map(([k, t]) => '<button data-act="fin" data-arg="' + k + '"' + (UI.fin === k ? ' class="on"' : '') + '>' + t + '</button>').join('') : '<button data-act="tab" data-arg="fin">' + ic('<path d="M15 6l-6 6 6 6"/>') + 'Financials</button><span class="here">' + name(UI.tab) + '</span>') + '</nav>' +
-    '<div class="tb-r">' + (tmode() === 'auto' ? '<button class="st ok" data-act="bridgeOpen" title="Auto mode: figures can be read from TallyPrime. Click to check the connection."><i></i>Auto · Tally</button>' : '') + '<button class="st ' + (errs ? 'bad' : n ? 'wn' : 'ok') + '" data-act="tab" data-arg="audit" title="Cross-statement checks"><i></i>' + (n ? n + (n === 1 ? ' check' : ' checks') : 'Tallied') + '</button>' +
+    '<div class="tb-r">' + (tmode() === 'auto' ? '<button class="st ' + (UI.bridgeOk === false ? 'bad' : UI.bridgeOk ? 'ok' : 'wn') + '" data-act="bridgeOpen" title="Auto mode: ' + (UI.bridgeOk === false ? 'the bridge is not running on this PC' : 'figures can be read from TallyPrime') + '. Click to check the connection."><i></i>Auto · Tally</button>' : '') + '<button class="st ' + (errs ? 'bad' : n ? 'wn' : 'ok') + '" data-act="tab" data-arg="audit" title="Cross-statement checks"><i></i>' + (n ? n + (n === 1 ? ' check' : ' checks') : 'Tallied') + '</button>' +
     '<details class="more"><summary>More</summary><div class="menu">' + mi('home', ' — all clients') + '<hr>' + mi('setup') + mi('data') + '<hr>' + mi('cma') + mi('dpr') + mi('audit') + '<hr><button data-act="excelFull">Excel: full workbook (CMA, DSCR, loans)</button><button data-act="mode">' + (tmode() === 'auto' ? 'Mode: Auto (TallyPrime) — switch to Manual' : 'Mode: Manual — switch to Auto (TallyPrime)') + '</button>' + (tmode() === 'auto' ? '<button data-act="bridgeOpen">TallyPrime Bridge</button>' : '') + '<button data-act="newClient">New client</button><button data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button></div></details>' +
     '<button class="btn" data-act="excel">Excel</button><button class="btn pri" data-act="print">Print</button></div></header><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">';
   if (UI.msg) { h += '<div class="flash no-print">' + esc(UI.msg) + ' <button class="lnk" data-act="clearMsg">dismiss</button></div>'; }
@@ -1420,7 +1436,7 @@ function refresh() {
 function vBridge(c) {
   const b = UI.bridge, cfg = bridgeCfg(), fy = fyRange(c.fy).join(' to '), cos = b.cos || [];
   return '<div class="ov no-print"><div class="dlg" role="dialog" aria-label="TallyPrime Bridge"><button class="x" data-act="bridgeClose" title="Close">×</button><h2>TallyPrime Bridge</h2>' +
-    '<p class="hint">Everything in FinSuite works offline. Only reading ledger balances live from TallyPrime needs <b>FinSuite Auto</b>, because TallyPrime does not let a web page read its replies. Set it up <b>once per PC</b>: download, double-click — it keeps one copy in %LOCALAPPDATA%\\FinSuite and starts hidden at every Windows login. If a bridge is already running on this PC, FinSuite uses it and nothing more is needed. In TallyPrime: F1 Help → Settings → Connectivity → Client/Server configuration → TallyPrime acts as Both / Server, port 9000.</p>' +
+    '<p class="hint">Everything in FinSuite Desk works offline. Only reading ledger balances live from TallyPrime needs <b>FinSuite Auto</b>, because TallyPrime does not let a web page read its replies. Set it up <b>once per PC</b>: download, double-click — it keeps one copy in %LOCALAPPDATA%\\FinSuite and starts hidden at every Windows login. If a bridge is already running on this PC, FinSuite uses it and nothing more is needed. In TallyPrime: F1 Help → Settings → Connectivity → Client/Server configuration → TallyPrime acts as Both / Server, port 9000.</p>' +
     '<label class="f"><span>Bridge URL</span><input id="bm_url" value="' + esc(cfg.url) + '"></label><label class="f"><span>TallyPrime HTTP port</span><input id="bm_port" value="' + esc(cfg.port) + '"></label>' +
     '<p><a class="btn" download="FinSuite Auto.bat" href="' + (window.FS_BAT ? 'data:application/octet-stream;base64,' + window.FS_BAT : 'FinSuite%20Auto.bat') + '">Set up FinSuite Auto (once per PC)</a></p>' +
     (b.msg ? '<pre class="bmr ' + (b.ok ? 'ok' : '') + '">' + esc(b.msg) + '</pre>' : '') +
@@ -1431,7 +1447,7 @@ function vRand(c) {
   if (c.mode !== 'synth') return '<div class="panel"><h2>Randomizer</h2><p>This client\'s figures come from books (Tally or documents), so nothing is generated here. The Randomizer works for clients built from key figures: start a new client and choose that mode under More → Client details.</p></div>';
   const s = c.synth, rz = s.rz && s.rz.on ? s.rz : null, ie = isIE(c), ind = getInd(c), y = B.Y[0], r = y.r, a0 = agg(B, 0), turn = a0.revenue, np = r.npBefore != null ? r.npBefore : r.np, got = turn ? np / turn * 100 : 0, want = npTarget(c);
   let h = '<div class="panel"><h2>Randomizer <span class="hint">give the turnover and the net profit you want; it spreads the amount at random over the heads you tick, and nothing else</span></h2><div class="grid">' +
-    fld2(ie ? 'Annual receipts' : 'Turnover / sales', inp('synth.a.sales', { n: 1 }), tmode() === 'auto' ? '<button class="lnk" data-act="rzFetch">fetch from Tally</button>' : '') + (ie ? '' : fld2('Gross profit %', inp('synth.a.gp', { n: 1, opt: 1, ph: 'industry ' + ind.gp }))) + fld2('Target net profit %', inp('synth.a.np', { n: 1, opt: 1, ph: natureOf(c) === 'A' ? 'industry ' + ind.np : 'auto, ' + npBand(c).join(' to ') }), natureOf(c) === 'A' ? '' : (() => { const v = (c.synth.a || {}).np, bd = npBand(c); return !blank(v) && (+v < bd[0] || +v > bd[1]) ? '<b>' + (+v) + '% is outside the ' + bd.join(' to ') + '% band, so ' + npTarget(c) + '% is used. To allow it, change the minimum / maximum.</b>' : 'blank = picked at random within the band'; })()) + (natureOf(c) === 'A' ? '' : fld2('Minimum net profit %', inp('assum.npMin', { n: 1, opt: 1, ph: '8' }), 'applies to every year') + fld2('Maximum net profit %', inp('assum.npMax', { n: 1, opt: 1, ph: '10' }), 'applies to every year')) + '</div>';
+    fld2(ie ? 'Annual receipts' : 'Turnover / sales', inp('synth.a.sales', { n: 1 }), tmode() === 'auto' ? '<button class="lnk" data-act="rzFetch">fetch from Tally</button>' : '') + (ie ? '' : fld2('Gross profit %', inp('synth.a.gp', { n: 1, opt: 1, ph: 'industry ' + ind.gp }))) + fld2('Target net profit %', inp('synth.a.np', { n: 1, opt: 1, ph: !bandOn(c) ? 'industry ' + ind.np : 'auto, ' + npBand(c).join(' to ') }), !bandOn(c) ? (natureOf(c) === 'A' ? '' : 'used as entered; the 8% to 10% band applies to a proprietorship only') : (() => { const v = (c.synth.a || {}).np, bd = npBand(c); return !blank(v) && (+v < bd[0] || +v > bd[1]) ? '<b>' + (+v) + '% is outside the ' + bd.join(' to ') + '% band, so ' + npTarget(c) + '% is used. To allow it, change the minimum / maximum.</b>' : 'blank = picked at random within the band'; })()) + (!bandOn(c) ? '' : fld2('Minimum net profit %', inp('assum.npMin', { n: 1, opt: 1, ph: '8' }), 'applies to every year') + fld2('Maximum net profit %', inp('assum.npMax', { n: 1, opt: 1, ph: '10' }), 'applies to every year')) + '</div>';
   if (!rz) return h + '<p class="hint">Right now the heads are chosen automatically from the nature of business.</p><p><button class="btn pri" data-act="rzOn">Choose the heads myself</button></p></div>';
   const o = rzOptions(c), box = (sec, title, hint) => '<h3>' + title + ' <span class="hint">' + (rz[sec] || []).length + ' selected' + (hint ? ' · ' + hint : '') + '</span></h3><div class="cks">' + o[sec].map(l => '<label class="ck"><input type="checkbox" data-chg="rzTog" value="' + sec + '|' + esc(l) + '"' + ((rz[sec] || []).includes(l) ? ' checked' : '') + '> ' + esc(l) + '</label>').join('') + '</div>';
   { const sg = rzSuggest(c); if (sg.length) h += '<div class="cb" style="margin:14px 0;display:block"><b>Suggested for ' + esc(c.activity || ind.n) + '</b> <span class="hint">click a head to add it; it learns from what you tick and untick</span> <button class="lnk" data-act="rzPickAll" style="margin-left:8px">add all</button><div class="cks" style="margin-top:8px">' + sg.map(s => '<button class="btn" style="margin:0 6px 6px 0" data-act="rzPick" data-arg="' + s.sec + '|' + esc(s.label) + '" title="' + esc(s.why) + '">+ ' + esc(s.label) + (s.sec === 'dir' ? ' <span class="hint">direct</span>' : '') + '</button>').join('') + '</div></div>'; }
@@ -1479,7 +1495,7 @@ function vData(c) {
     h += '<div class="panel"><h2>Anchor numbers <span class="hint">enter only what you know · everything else is derived and tagged</span></h2><div class="grid">' +
       fld2(isIE(c) ? 'Annual receipts' : 'Annual sales', inp('synth.a.sales', { n: 1 })) + (nat === 'H' ? fld2('Service / consultation receipts', inp('synth.a.service', { n: 1 })) : '') + fld2('Fixed assets (total)', inp('synth.a.fixedAssets', { n: 1 })) +
       fld2('Rental advance / shop deposit', inp('synth.a.rentAdv', { n: 1 })) + fld2('Deposit equals months of rent', inp('synth.a.depMonths', { n: 1 }), 'Rent = advance ÷ months × 12') + fld2('Fixed deposits', inp('synth.a.fd', { n: 1 }), 'Interest at ' + (c.assum.fdRate || 7) + '% is added') +
-      (isIE(c) ? '' : fld2('Gross profit %', inp('synth.a.gp', { n: 1, opt: 1, ph: 'industry ' + ind.gp }))) + fld2(nat === 'A' ? 'Surplus %' : 'Net profit %', inp('synth.a.np', { n: 1, opt: 1, ph: nat === 'A' ? 'industry ' + ind.np : 'auto, ' + npBand(c).join(' to ') }), nat === 'A' ? '' : 'kept between ' + npBand(c).join('% and ') + '% (change the band under Randomizer)') + (nat === 'A' ? '' : fld2('Drawings as % of profit', inp('synth.a.drawPct', { n: 1, opt: 1, ph: '55' }))) +
+      (isIE(c) ? '' : fld2('Gross profit %', inp('synth.a.gp', { n: 1, opt: 1, ph: 'industry ' + ind.gp }))) + fld2(nat === 'A' ? 'Surplus %' : 'Net profit %', inp('synth.a.np', { n: 1, opt: 1, ph: !bandOn(c) ? 'industry ' + ind.np : 'auto, ' + npBand(c).join(' to ') }), !bandOn(c) ? '' : 'kept between ' + npBand(c).join('% and ') + '% (change the band under Randomizer)') + (nat === 'A' ? '' : fld2('Drawings as % of profit', inp('synth.a.drawPct', { n: 1, opt: 1, ph: '55' }))) +
       '</div><h3>Loan</h3>' + (l0 >= 0 ? '<div class="grid">' + fld2('Loan amount', inp('loans.' + l0 + '.amount', { n: 1 })) + fld2('Interest rate %', inp('loans.' + l0 + '.rate', { n: 1 })) + fld2('Repayment months', inp('loans.' + l0 + '.months', { n: 1 })) + fld2('Moratorium months', inp('loans.' + l0 + '.morat', { n: 1 })) + '</div>' : '<button class="btn" data-act="addLoan">Add a loan</button>') +
       '<p class="hint">More loans, OD limits and schedules: Financials → Loans. Scheme and subsidy: Project Report.</p></div>'; }
   h += '<div class="panel"><h2>Drop client files <span class="hint">folder, ZIP or loose files · nothing leaves this computer</span></h2><div class="drop" id="drop"><b>Drop a client folder or files here</b><br>Bank and OD statements (PDF, CSV, XLS, TXT) · loan statements · GSTR-3B · Electronic Cash / Credit Ledger · Challan history · AIS / 26AS PDF · prior-year workbook or return PDF · Tally export<br><br>' +
@@ -1511,7 +1527,7 @@ function stmtModel(c, y) {
   const it = (label, amt, tag, l) => ({ t: 'i', label, amt, tag, src: l && l.src, id: l && l.id });
   const H = label => ({ t: 'h', label }), SP = { t: 's' };
   const exp = () => { const a = []; L('indirect').forEach(l => a.push(it(l.label, l.amt, (l.lk === 'TL' || l.key === 'intLoan') ? 'intTL' : (l.lk === 'OD' || l.key === 'intOD') ? 'intOD' : l.nonop ? 'nonopE' : 'ind', l)));
-    if (Math.round(r.dep)) a.push(it('Depreciation (as per annexure II)', r.dep, 'dep')); if (r.partners.length) { if (Math.round(r.totInt)) a.push(it('Interest on Partners\' Capital', r.totInt, 'pint')); if (Math.round(r.totRem)) a.push(it('Partners\' Remuneration', r.totRem, 'prem')); } return a; };
+    if (Math.round(r.dep)) a.push(it('Depreciation (as per annexure II' + (y.months ? ', proportionate for ' + y.months + ' months' : '') + ')', r.dep, 'dep')); if (r.partners.length) { if (Math.round(r.totInt)) a.push(it('Interest on Partners\' Capital', r.totInt, 'pint')); if (Math.round(r.totRem)) a.push(it('Partners\' Remuneration', r.totRem, 'prem')); } return a; };
   const inc = () => L('income').map(l => it(l.label, l.amt, l.nonop ? 'nonopI' : /^svc/.test(l.key || '') ? 'svc' : 'income', l));
   const blocks = [];
   if (!ie) {
@@ -1573,20 +1589,20 @@ function tTable(blocks, hl, hr) {
 /* ---------- Financials ---------- */
 function yearSeg() { // base and provisional years always; projected years stay folded away until asked for
   const lab = (y, i) => (i === 0 ? y.kind : y.kind === 'Provisional' ? 'Provisional' : 'Projected') + ' ' + y.label, np = B.Y.filter(y => y.kind === 'Projected').length, open = UI.showProj || (B.Y[UI.yr] && B.Y[UI.yr].kind === 'Projected');
-  return '<div class="seg yr">' + B.Y.map((y, i) => y.kind === 'Projected' && !open ? '' : '<button data-act="yr" data-arg="' + i + '" class="' + (UI.yr === i ? 'on' : '') + '">' + (y.kind === 'Projected' ? y.label : lab(y, i)) + '</button>').join('') + (np ? '<button class="fold" data-act="showProj">' + (open ? 'Hide projections' : 'Projections (' + np + ')') + '</button>' : '') + '</div>'; }
+  return '<div class="seg yr">' + B.Y.map((y, i) => y.kind === 'Projected' && !open ? '' : '<button data-act="yr" data-arg="' + i + '" class="' + (UI.yr === i ? 'on' : '') + '">' + (y.kind === 'Projected' ? y.label : lab(y, i)) + '</button>').join('') + (np ? '<button class="fold" data-act="showProj">' + (open ? 'Hide projections' : 'Projections (' + np + ')') + '</button>' : '') + '</div> <label class="hint no-print" title="Number of projected years. The number chosen here is also used for every new client.">Projected years ' + sel('assum.years', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => [k, k]), { n: 1 }) + '</label>'; }
 function vFin(c) {
   if (UI.fin === 'cap' || UI.fin === 'fa') UI.fin = 'stmt';
   const anx = yy => { const a = vCap(c, yy), f = vFA(c, yy); return '<div class="sheet anx">' + a[0] + f[0] + '</div>' + a[1] + f[1]; };
   let h = UI.fin !== 'loans' && UI.fin !== 'sched' && UI.fin !== 'rand' ? '<div class="bar no-print">' + yearSeg() + '</div>' : '';
   const pt = B.part && UI.yr === 1 && UI.part !== 0, y = pt ? B.part : B.Y[UI.yr], per = pt ? ' for the ' + y.months + ' months ended ' + partEnd(c, y.months) : ' for the year ended ' + yEnd(y), bsd = pt ? partEnd(c, y.months) : yEnd(y), kp = y.kind !== 'Actual' ? y.kind + ' ' : '';
-  if (B.part && UI.yr === 1 && UI.fin !== 'loans') h += '<div class="bar no-print">' + seg('part', UI.part !== 0 ? 1 : 0, [[0, 'Full-year estimate'], [1, y.months ? y.months + ' months as on date' : 'As on date']]) + (() => { const m = B.part.months || 12, y0 = parseInt(c.fy, 10) + 1, iso = k => { const e = partEnd(c, k).split('.'); return e[2] + '-' + e[1] + '-' + e[0]; }; return ' <label class="hint" style="margin-left:12px">Provisional as on <input type="date" data-chg="provDate" value="' + iso(m) + '" min="' + y0 + '-04-30" max="' + iso(12) + '"></label> <span class="hint">taken to the last completed month-end</span>'; })() + '</div>';
+  if (B.part && UI.yr === 1 && UI.fin !== 'loans') h += '<div class="bar no-print">' + seg('part', UI.part !== 0 ? 1 : 0, [[0, 'Full-year estimate'], [1, y.months ? y.months + ' months as on date' : 'As on date']]) + (() => { const m = B.part.months || 12, y0 = parseInt(c.fy, 10) + 1, iso = k => { const e = partEnd(c, k).split('.'); return e[2] + '-' + e[1] + '-' + e[0]; }; return ' <label class="hint" style="margin-left:12px">Provisional as on <input type="date" data-chg="provDate" value="' + iso(m) + '" min="' + y0 + '-04-30" max="' + iso(12) + '"></label> <span class="hint">taken to the last completed month-end</span> <label class="hint" style="margin-left:12px">Bank balance as per passbook ' + inp('assum.provBank', { n: 1, opt: 1, w: 120, ph: 'balancing figure' }) + '</label>'; })() + '</div>';
   if (UI.fin === 'stmt' && fmtOf(c) === 'se') { const m = stmtModel(c, y), r = y.r, pp = r.partners.length > 0, pre = r2(r.capClose + r.draw - r.capAdd - r.capOpen), row = (l, v, b) => '<tr' + (b ? ' class="tot"' : '') + '><td>' + l + '</td><td class="n" style="width:24%">' + fmt(v) + '</td></tr>';
     h += '<div class="sheet">' + hdr(c, kp + 'Statement of Profit or Loss' + per + ' (Single Entry — Statement of Affairs method)') + '<table class="T one"><tr><th>Particulars</th><th>Amount</th></tr>' + row('Capital at the end of the year (as per Statement of Affairs)', r.capClose) + row('Add: Drawings during the year', r.draw) + row('Less: Capital introduced during the year', -r.capAdd) + row('Adjusted capital at the end of the year', r.capClose + r.draw - r.capAdd, 1) + row('Less: Capital at the beginning of the year', -r.capOpen) +
       row(pp ? 'Profit before partners\' interest and remuneration' : pre >= 0 ? 'Net Profit for the year' : 'Net Loss for the year', pre, 1) + (pp ? row('Less: Interest on partners\' capital', -r.totInt) + row('Less: Partners\' remuneration', -r.totRem) + row('Divisible profit', r.np, 1) : '') + '</table><p class="note">Profit is derived from the change in capital; the detailed heads remain available under Books.</p></div>' +
       '<div class="sheet">' + hdr(c, kp + 'Statement of Affairs as on ' + bsd) + tTable([{ left: m.bl, right: m.br }], 'Liabilities', 'Assets') + '</div>' + anx(y); }
   else if (UI.fin === 'stmt') { const m = stmtModel(c, y), fm = fmtOf(c), ie = fm === 'ie';
     h += '<div class="sheet">' + hdr(c, stmtTitle(c, y) + per) + tTable(m.blocks, ie ? 'Expenditure' : 'Particulars', ie ? 'Income' : 'Particulars') + '</div>' +
-      '<div class="sheet">' + hdr(c, kp + 'Balance Sheet as on ' + bsd) + tTable([{ left: m.bl, right: m.br }], 'Liabilities', 'Assets') + (Math.abs(y.r.diff) >= 0.01 ? '<p class="err no-print">Difference of ' + inr(y.r.diff, 1) + ' — see Audit.</p>' : '') + '</div>' + (m.scheds.length ? '<div class="sheet">' + hdr(c, 'Schedules' + (pt ? ' as on ' + bsd : ' for the year ended ' + yEnd(y))) + m.scheds.map(s => '<h4 style="margin:14px 0 4px">Schedule ' + s.n + ' — ' + esc(s.title) + '</h4><table class="g"><tbody>' + s.rows.map(r => '<tr><td>' + esc(r.label) + '</td><td class="num" style="width:24%">' + inr(r.amt) + '</td></tr>').join('') + '<tr class="tot"><td><b>Total</b></td><td class="num"><b>' + inr(s.total) + '</b></td></tr></tbody></table>').join('') + '</div>' : '') + anx(y); }
+      '<div class="sheet">' + hdr(c, kp + 'Balance Sheet as on ' + bsd) + tTable([{ left: m.bl, right: m.br }], 'Liabilities', 'Assets') + (Math.abs(y.r.diff) >= 0.01 ? '<p class="err no-print">Difference of ' + inr(y.r.diff, 1) + ' — see Audit.</p>' : '') + '</div>' + (m.scheds.length ? '<div class="sheet">' + hdr(c, 'Schedules' + (pt ? ' as on ' + bsd : ' for the year ended ' + yEnd(y))) + m.scheds.map(s => '<div class="schb"><h4 style="margin:14px 0 4px">Schedule ' + s.n + ' — ' + esc(s.title) + '</h4><table class="g"><tbody>' + s.rows.map(r => '<tr><td>' + esc(r.label) + '</td><td class="num" style="width:24%">' + inr(r.amt) + '</td></tr>').join('') + '<tr class="tot"><td><b>Total</b></td><td class="num"><b>' + inr(s.total) + '</b></td></tr></tbody></table></div>').join('') + '</div>' : '') + anx(y); }
   else if (UI.fin === 'rand') h += vRand(c);
   else if (UI.fin === 'books') h += vBooks(c, y);
   else if (UI.fin === 'sched') h += vSched(c);
@@ -1648,9 +1664,9 @@ function vCap(c, y) {
 }
 function vFA(c, y) {
   const r = y.r.fa, ed = UI.yr === 0, root = c.mode === 'synth' ? 'synth.fa' : 'base.fa', cols = ['open', 'add1', 'add2', 'del'];
-  let e = '', h = '<div class="sh-head anx2"><div class="ttl">Annexure II — Fixed Assets and Depreciation (Income-tax Act, written down value) for the year ended ' + yEnd(y) + '</div></div>' + '<table class="M"><tr><th>Nature of asset</th><th>Opening WDV</th><th>Additions<br>180 days or more</th><th>Additions<br>less than 180 days</th><th>Deletions</th><th>Total</th><th>Rate %</th><th>Depreciation</th><th>Closing WDV</th></tr>' +
+  let e = '', h = '<div class="sh-head anx2"><div class="ttl">Annexure II — Fixed Assets and Depreciation (Income-tax Act, written down value) for the year ended ' + yEnd(y) + '</div></div>' + '<table class="M"><thead><tr><th>Nature of asset</th><th>Opening WDV</th><th>Additions<br>180 days or more</th><th>Additions<br>less than 180 days</th><th>Deletions</th><th>Total</th><th>Rate %</th><th>Depreciation</th><th>Closing WDV</th></tr></thead>' +
     r.rows.filter(b => b.open || b.add1 || b.add2 || b.del || b.close).map(b => '<tr><td>' + esc(b.name) + '</td>' + cols.map(k => '<td class="n">' + fmt(b[k]) + '</td>').join('') + '<td class="n">' + fmt(b.gross) + '</td><td class="n">' + b.rate + '</td><td class="n">' + fmt(b.dep) + '</td><td class="n">' + fmt(b.close) + '</td></tr>').join('') +
-    '<tr class="tot"><td>Total</td>' + cols.map(k => '<td class="n">' + fmt(sum(r.rows.map(b => b[k]))) + '</td>').join('') + '<td class="n">' + fmt(r.gross) + '</td><td></td><td class="n">' + fmt(r.dep) + '</td><td class="n">' + fmt(r.net) + '</td></tr></table><p class="note">Additions put to use for less than 180 days carry depreciation at half the rate.</p>';
+    '<tr class="tot"><td>Total</td>' + cols.map(k => '<td class="n">' + fmt(sum(r.rows.map(b => b[k]))) + '</td>').join('') + '<td class="n">' + fmt(r.gross) + '</td><td></td><td class="n">' + fmt(r.dep) + '</td><td class="n">' + fmt(r.net) + '</td></tr></table><p class="note">Additions put to use for less than 180 days carry depreciation at half the rate.' + (y.months ? ' Depreciation is taken proportionately for ' + y.months + ' months of the year.' : '') + '</p>';
   if (ed) { const src = getPath(c, root), custom = c.mode !== 'synth' || (src && src.length);
     e += '<div class="panel no-print"><h2>Edit asset blocks</h2>' + (custom ? '<table class="g"><tr><th>Asset</th><th class="num">Rate %</th><th class="num">Opening WDV</th><th class="num">Add ≥180 days</th><th class="num">Add &lt;180 days</th><th class="num">Deletions</th><th></th></tr>' + src.map((b, i) => '<tr><td>' + inp(root + '.' + i + '.name', { cls: 'wide' }) + '</td><td>' + sel(root + '.' + i + '.rate', (r => IT_DEP.indexOf(+r) < 0 && !blank(r) ? [[r, r + '%']] : [])(b.rate).concat(IT_DEP.map(r => [r, r + '%'])), { n: 1 }) + '</td>' + cols.map(k => '<td>' + inp(root + '.' + i + '.' + k, { n: 1, w: 105 }) + '</td>').join('') + '<td><button class="lnk" data-act="delFa" data-arg="' + i + '">remove</button></td></tr>').join('') + '</table><select data-chg="addFa"><option value="">+ add block…</option>' + DEP_BLOCKS.map((d, i) => '<option value="' + i + '">' + d[0] + ' — ' + d[1] + '%</option>').join('') + '</select>' + (c.mode === 'synth' ? ' <button class="lnk" data-act="resetFa">revert to the automatic split</button>' : '')
       : '<p>The total of ' + rs(c.synth.a.fixedAssets) + ' is split across blocks by the industry mix. <button class="btn" data-act="customFa">Customise blocks</button></p>') + '</div>'; }
@@ -1711,7 +1727,7 @@ const ACT = {
   catF: a => { UI.catF = a; UI.page = 0; }, pg: a => { UI.page = Math.max(0, UI.page + (+a)); },
   bridgeOpen: async () => { UI.bridge = { msg: 'Checking…', cos: [], sel: '' }; refresh(); await ACT.bridgeTest(1); }, bridgeClose: () => { UI.bridge = null; },
   bridgeSave: () => { const u = document.getElementById('bm_url'), p = document.getElementById('bm_port'); if (!u) return; try { localStorage.setItem('finsuite.bridge', u.value.trim() || 'http://127.0.0.1:9190'); localStorage.setItem('finsuite.tallyPort', String(parseInt(p.value, 10) || 9000)); } catch (e) { } },
-  bridgeTest: async keep => { if (keep !== 1) ACT.bridgeSave(); const b = UI.bridge || (UI.bridge = {}), r = await bridgeCheck(), L = []; L.push(r.ping ? '✓ Bridge is running' : '✗ Bridge not running — set up FinSuite Auto once on this PC (it then starts by itself at every login)');
+  bridgeTest: async keep => { if (keep !== 1) ACT.bridgeSave(); const b = UI.bridge || (UI.bridge = {}), r = await bridgeCheck(), L = []; UI.bridgeOk = !!r.ping; L.push(r.ping ? '✓ Bridge is running' : '✗ Bridge not running — set up FinSuite Auto once on this PC (it then starts by itself at every login)');
     if (r.ping) L.push(r.cos.length ? '✓ TallyPrime answering: ' + r.cos.length + (r.cos.length === 1 ? ' company open' : ' companies open') : (r.err ? '✗ TallyPrime not answering (' + r.err + ')' : '✗ TallyPrime is running but no company is open') + ' — open the company and enable F1 Help → Settings → Connectivity → Client/Server: Both, port ' + bridgeCfg().port);
     b.ok = r.ping && r.cos.length > 0; b.cos = r.cos; const cur = r.cos.find(x => x.cur) || (r.cos.length === 1 ? r.cos[0] : null); if (!r.cos.some(x => x.port + '|' + x.name === b.sel)) b.sel = cur ? cur.port + '|' + cur.name : ''; b.msg = L.join('\n'); },
   bridgeSel: v => { if (UI.bridge) UI.bridge.sel = v; },
@@ -1722,7 +1738,7 @@ const ACT = {
   rzTog: (v, el) => { const rz = C().synth.rz, i = v.indexOf('|'), sec = v.slice(0, i), l = v.slice(i + 1); if (!rz) return; rz[sec] = (rz[sec] || []).filter(x => x !== l); if (el.checked) rz[sec].push(l); if (sec !== 'inc') learnHead(C(), sec, l, el.checked ? 1 : -1); },
   rzPick: v => { const c = C(), rz = c.synth.rz, i = v.indexOf('|'), sec = v.slice(0, i), l = v.slice(i + 1); if (!rz || (rz[sec] || []).includes(l)) return; if (!rzOptions(c)[sec].some(x => x === l)) (rz.custom = rz.custom || []).push({ sec, label: l }); (rz[sec] = rz[sec] || []).push(l); learnHead(c, sec, l, 1); },
   rzPickAll: () => { rzSuggest(C()).forEach(s => ACT.rzPick(s.sec + '|' + s.label)); },
-  mode: () => { try { localStorage.setItem('finsuite.mode', tmode() === 'auto' ? 'manual' : 'auto'); } catch (e) { } if (tmode() === 'auto') ACT.bridgeOpen(); }, showSE: () => { UI.showSE = true; },
+  mode: () => { try { localStorage.setItem('finsuite.mode', tmode() === 'auto' ? 'manual' : 'auto'); } catch (e) { } if (tmode() === 'auto') ACT.bridgeOpen(); else UI.bridgeOk = null; }, showSE: () => { UI.showSE = true; },
   rzAdd: () => { const rz = C().synth.rz, n = document.getElementById('rz_new'), sec = document.getElementById('rz_sec').value, l = (n.value || '').trim(); if (!rz || !l) return; rz.custom = rz.custom || []; if (!rzOptions(C())[sec].some(x => x.toLowerCase() === l.toLowerCase())) rz.custom.push({ sec, label: l }); const real = rzOptions(C())[sec].find(x => x.toLowerCase() === l.toLowerCase()) || l; if (!(rz[sec] || []).includes(real)) (rz[sec] = rz[sec] || []).push(real); },
   rzRoll: () => { const s = C().synth; s.seed = (+s.seed || 0) + 1; },
   rzFetch: async () => { const c = C(); try { const r = await bridgeCheck(); if (!r.ping) throw new Error('the bridge is not running (More → TallyPrime Bridge)'); const co = r.cos.find(x => x.cur) || (r.cos.length === 1 ? r.cos[0] : null); if (!co) throw new Error(r.cos.length ? 'more than one company is open; make the right one active in TallyPrime' : 'no company is open in TallyPrime');
@@ -1752,8 +1768,8 @@ function bind() {
   document.addEventListener('click', async e => { const el = e.target.closest('[data-act]'); if (!el) return; const f = ACT[el.dataset.act]; if (!f) return; e.preventDefault(); if (dirty) { try { B = buildYears(C()); B.audit = audit(C(), B); } catch (x) { } } dirty = false; await f(el.dataset.arg, el); save(); refresh(); });
   document.addEventListener('change', async e => { const el = e.target, c = C();
     if (el.dataset.file === 'files') { const fs = [...el.files]; if (fs.length) await takeFiles(fs); return; }
-    if (el.dataset.file === 'restore') { const f = el.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()), cl = j.client || j; if (!cl.synth || !cl.assum) throw new Error('not a FinSuite backup'); cl.id = uid(); DB.clients.push(cl); DB.cur = cl.id; UI.msg = 'Restored "' + cl.name + '".'; } catch (x) { UI.msg = 'Restore failed: ' + x.message; } save(); refresh(); return; }
-    if (el.dataset.p) { const v = el.type === 'checkbox' ? el.checked : el.dataset.n != null ? (el.value.trim() === '' ? (el.dataset.opt != null ? '' : 0) : num(el.value)) : el.value; setPath(c, el.dataset.p, v); save(); redraw(); }
+    if (el.dataset.file === 'restore') { const f = el.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()), cl = j.client || j; if (!cl.synth || !cl.assum) throw new Error('not a FinSuite Desk backup'); cl.id = uid(); DB.clients.push(cl); DB.cur = cl.id; UI.msg = 'Restored "' + cl.name + '".'; } catch (x) { UI.msg = 'Restore failed: ' + x.message; } save(); refresh(); return; }
+    if (el.dataset.p) { const v = el.type === 'checkbox' ? el.checked : el.dataset.n != null ? (el.value.trim() === '' ? (el.dataset.opt != null ? '' : 0) : num(el.value)) : el.value; setPath(c, el.dataset.p, v); if (el.dataset.p === 'assum.years') { try { localStorage.setItem('finsuite.years', Math.min(10, Math.max(1, +v || 5))); } catch (e) { } if (UI.yr > (+v || 0) + (c.assum.prov ? 1 : 0)) UI.yr = 0; } save(); redraw(); }
     else if (el.dataset.chg) { await ACT[el.dataset.chg](el.value, el); save(); redraw(); } });
   document.addEventListener('focusout', e => { const el = e.target; if (el.dataset && el.dataset.note) { const c = C(); c.dpr.notes[el.dataset.note] = el.innerText; save(); } });
   document.addEventListener('dragover', e => { if (document.getElementById('drop')) { e.preventDefault(); document.getElementById('drop').classList.add('over'); } });
@@ -1959,7 +1975,8 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
   const fa0 = (isP ? 4 + B.Y.length * (Pmax + 7) : 10) + 2, faL = i => { const s = fa0 + 2 + i * (Nmax + 4); return { s, t: s + 2 + B.Y[i].r.fa.rows.length, row: j => s + 2 + j }; };
   const loanSh = {}; B.sch.forEach(({ l, s }, j) => { if (l.kind !== 'OD' && s.rows.length) loanSh[l.id] = { name: 'Loan_' + (j + 1), l, s }; });
   const tlLoans = i => Object.values(loanSh).filter(x => i >= (+x.l.fromYear || 0));
-  const WP = [], WBS = [], KFS = []; let wsAnx, wsSch; B.Y.forEach((y, i) => { WP[i] = sheet(names[i]); WBS[i] = sheet(bnames[i]); if (i === 0) { wsAnx = sheet(CAP, true); if (stmtModel(c, y).scheds.length) wsSch = sheet('Schedules', B.Y.length > 4); } });
+  const WP = [], WBS = [], KFS = []; let wsAnx, wsSch, wsPP, wsPB; B.Y.forEach((y, i) => { if (i === 1 && B.part && B.part.months) { const pe = partEnd(c, B.part.months); wsPP = sheet((ie ? 'I&E ' : 'P&L ') + 'to ' + pe); wsPB = sheet('BS as on ' + pe); } WP[i] = sheet(names[i]); WBS[i] = sheet(bnames[i]); if (i === 0) { wsAnx = sheet(CAP, true); if (stmtModel(c, y).scheds.length) wsSch = sheet('Schedules', B.Y.length > 4); } });
+  const MSC = B.Y.map(y => stmtModel(c, y).scheds), SCHT = []; if (wsSch) { let r = 4; MSC[0].forEach((s0, k) => { const labs = []; MSC.forEach(m => ((m[k] || {}).rows || []).forEach(x => { if (labs.indexOf(x.label) < 0) labs.push(x.label); })); SCHT[k] = r + 2 + labs.length; r = SCHT[k] + 2; }); } // total row of each schedule, so the statements can point to it
   const ctx = { np: [], cs: [] }, KROW = {}; XKEYS.forEach((k, j) => { KROW[k[0]] = 6 + j; });
 
   /* ---- year sheets ---- */
@@ -1968,6 +1985,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
     const m = stmtModel(c, y), T = {}, ID = {}; let r = 1;
     const head = t => { [[c.name.toUpperCase(), 1, 14], [c.address || '', 0], [idl, 0], [t, 1]].forEach(([s, b, sz]) => { if (!s) return; ws.mergeCells(r, 1, r, 4); put(ws, 'A' + r, s, { b, al: 'center', sz }); r++; }); r++; };
     const fx = (x, j, arr, s, e, tot, ac, oc, isBS) => { const v = x.amt, cl = capL(i), fl = faL(i);
+      if (x.sch && wsSch && x.src !== 'plug') { const k = MSC[i].findIndex(z => z.n === x.sch.n); if (k >= 0 && SCHT[k] && MSC[0][k] && MSC[0][k].title === MSC[i][k].title && Math.abs((MSC[i][k].total || 0) - v) < 1) return F(q('Schedules') + colL(i) + SCHT[k], v); }
       switch (x.tag) {
         case 'openStock': if (i > 0 && ctx.cs[i - 1] && arr.filter(z => z.tag === 'openStock').length === 1) return F(ctx.cs[i - 1], v); break;
         case 'dep': if (y.r.fa.rows.length) return F(q(FAS) + 'H' + fl.t, v); break;
@@ -2002,12 +2020,27 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
     void keyTop;
   });
 
+  /* ---- provisional period as on date (values as shown on screen; the year sheets carry the full-year estimate with formulas) ---- */
+  if (wsPP) { const y = B.part, m = stmtModel(c, y), pe = partEnd(c, y.months);
+    const draw = (ws, t, blocks, hl, hr) => { [44, 17, 44, 17].forEach((x, j) => { ws.getColumn(j + 1).width = x; }); let r = 1;
+      [[c.name.toUpperCase(), 1, 14], [c.address || '', 0], [idl, 0], [t, 1]].forEach(([s, b, sz]) => { if (!s) return; ws.mergeCells(r, 1, r, 4); put(ws, 'A' + r, s, { b, al: 'center', sz }); r++; }); r++;
+      [hl, 'Amount', hr, 'Amount'].forEach((h, j) => put(ws, 'ABCD'[j] + r, h, { b: 1, al: 'center', box: 'all' })); r++;
+      blocks.forEach(b => { const s = r, e = s + Math.max(b.left.length, b.right.length, 1) - 1, tot = e + 1;
+        for (let row = s; row <= e; row++) 'ABCD'.split('').forEach(k => { put(ws, k + row, undefined, k === 'B' || k === 'D' ? { n: 1 } : {}); bx(ws, k + row, 'lr'); });
+        const side = (arr, lc, ac) => arr.forEach((x, j) => { const row = s + j; if (x.t === 's') return; if (x.t !== 'i') { put(ws, lc + row, x.label, x.t === 'h' ? { b: 1, u: 1 } : { it: 1 }); bx(ws, lc + row, 'lr'); return; } put(ws, lc + row, x.label); bx(ws, lc + row, 'lr'); put(ws, ac + row, x.amt, { n: 1 }); bx(ws, ac + row, 'lr'); });
+        side(b.left, 'A', 'B'); side(b.right, 'C', 'D'); const tv = a => sum(a.filter(x => x.t === 'i').map(x => x.amt));
+        put(ws, 'A' + tot, '', { box: 'tot' }); put(ws, 'C' + tot, '', { box: 'tot' }); put(ws, 'B' + tot, F('SUM(B' + s + ':B' + e + ')', tv(b.left)), { n: 1, b: 1, box: 'tot' }); put(ws, 'D' + tot, F('SUM(D' + s + ':D' + e + ')', tv(b.right)), { n: 1, b: 1, box: 'tot' }); r = tot + 1; });
+      ws.pageSetup.printArea = 'A1:D' + (r - 1); };
+    draw(wsPP, stmtTitle(c, y) + ' for the ' + y.months + ' months ended ' + pe, m.blocks, ie ? 'Expenditure' : 'Particulars', ie ? 'Income' : 'Particulars');
+    draw(wsPB, (y.kind !== 'Actual' ? y.kind + ' ' : '') + 'Balance Sheet as on ' + pe, [{ left: m.bl, right: m.br }], 'Liabilities', 'Assets'); }
+
   /* ---- Annexure I ---- */
   { const ws = wsAnx; title(ws, isP ? 'Annexure I — Partners\' Capital and Current Accounts' : 'Annexure I — Capital Account', Math.max(9, isP ? 11 : B.Y.length + 1));
     if (!isP) { ws.getColumn(1).width = 34; put(ws, 'A4', 'Particulars', { b: 1, box: 'all' });
       ['Opening balance', 'Add: Net profit for the year', 'Add: Capital introduced', 'Less: Drawings', 'Closing balance'].forEach((t, j) => put(ws, 'A' + (5 + j), t, { box: 'all', b: j === 4 }));
       B.Y.forEach((y, i) => { const k = colL(i), r = y.r; ws.getColumn(i + 2).width = 16; put(ws, k + '4', yEnd(y), { b: 1, al: 'center', box: 'all' });
         put(ws, k + '5', i ? F(colL(i - 1) + '9', r.capOpen) : r.capOpen, { n: 1, box: 'all' }); put(ws, k + '6', F(ctx.np[i], r.np), { n: 1, box: 'all' }); put(ws, k + '7', r.capAdd, { n: 1, box: 'all' }); put(ws, k + '8', r.draw, { n: 1, box: 'all' }); put(ws, k + '9', F(k + '5+' + k + '6+' + k + '7-' + k + '8', r.capClose), { n: 1, b: 1, box: 'all' }); });
+      [[7, 'capAdd'], [8, 'draw']].forEach(([rw, k]) => { if (!B.Y.some(y => Math.abs(+y.r[k] || 0) >= 0.5)) ws.getRow(rw).hidden = true; }); // nil rows are not shown
     } else { [26, 9, 15, 15, 14, 9, 14, 15, 15, 14, 16].forEach((w, j) => { ws.getColumn(j + 1).width = w; });
       B.Y.forEach((y, i) => { const L = capL(i), ps = y.r.partners, s = L.s, t = L.t, f0 = s + 2, f1 = t - 1, P = i ? capL(i - 1) : null, same = i && B.Y[i - 1].r.partners.length === ps.length;
         put(ws, 'A' + s, (y.kind !== 'Actual' ? y.kind + ' — ' : '') + 'Year ended ' + yEnd(y), { b: 1 });
@@ -2029,7 +2062,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
       rows.forEach((b, j) => { const r = f0 + j, calc = Math.round(Math.max(0, b.open + b.add1 - b.del) * b.rate / 100 + b.add2 * b.rate / 200);
         put(ws, 'A' + r, b.name, { box: 'all' }); put(ws, 'B' + r, i && PR[j] && PR[j].name === b.name ? F('I' + faL(i - 1).row(j), b.open) : b.open, { n: 1, box: 'all' }); put(ws, 'C' + r, b.add1, { n: 1, box: 'all' }); put(ws, 'D' + r, b.add2, { n: 1, box: 'all' }); put(ws, 'E' + r, b.del, { n: 1, box: 'all' });
         put(ws, 'F' + r, F('B' + r + '+C' + r + '+D' + r + '-E' + r, b.gross), { n: 1, box: 'all' }); put(ws, 'G' + r, b.rate, { box: 'all', fmt: '0.00' });
-        put(ws, 'H' + r, calc === b.dep ? F('ROUND(MAX(0,B' + r + '+C' + r + '-E' + r + ')*G' + r + '/100+D' + r + '*G' + r + '/200,0)', b.dep) : b.dep, { n: 1, box: 'all' }); put(ws, 'I' + r, F('F' + r + '-H' + r, b.close), { n: 1, box: 'all' }); });
+        put(ws, 'H' + r, calc === b.dep ? F('ROUND(MAX(0,B' + r + '+C' + r + '-E' + r + ')*G' + r + '/100+D' + r + '*G' + r + '/200,0)', b.dep) : b.dep, { n: 1, box: 'all' }); put(ws, 'I' + r, F('F' + r + '-H' + r, b.close), { n: 1, box: 'all' }); if (![b.open, b.add1, b.add2, b.del, b.dep, b.close].some(z => Math.abs(+z || 0) >= 0.5)) ws.getRow(r).hidden = true; });
       put(ws, 'A' + L.t, 'Total', { b: 1, box: 'all' }); 'BCDEFGHI'.split('').forEach(k => put(ws, k + L.t, k === 'G' ? '' : rows.length ? F('SUM(' + k + f0 + ':' + k + f1 + ')') : 0, { n: 1, b: 1, box: 'all' })); }); }
 
   /* ---- Schedules (only when the break-ups are shown on a separate page): one block per schedule, a column per year ---- */
@@ -2099,10 +2132,10 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
       ['Drawings as % of profit', blank(a.drawPct) ? '25% to 50% of profit' : +a.drawPct], ['Projected figures rounded to', 'Rs. ' + ([1, 10, 100, 1000].indexOf(+a.round) >= 0 ? +a.round : 10)], ['Depreciation', 'Written down value method at Income-tax rates; half rate on additions used for less than 180 days'], ['Income-tax', 'No provision for income-tax is made in these statements'],
       ['How this workbook calculates', 'Totals, gross profit, net profit, depreciation, capital, loan interest and balances, the bank balance in projected years, CMA, DSCR and ratios are formulas. Individual income and expense heads are entered values; change any of them and everything downstream recalculates.']].forEach(([k, v], j) => { put(ws, 'A' + (4 + j), k, { box: 'all' }); const cl = put(ws, 'B' + (4 + j), v, { box: 'all' }); cl.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' }; te = 5 + j; });
     // the trail: everything that was assumed or generated, stated openly (Excel only; never printed in the PDF)
-    { const s = c.synth || {}, syn = c.mode === 'synth', rzOn = syn && s.rz && s.rz.on, band = npBand(c), assoc = natureOf(c) === 'A', y0 = B.Y[0], fixedHeads = syn ? Object.keys(s.ov || {}).map(k => { const l = y0.lines.find(x => x.key === k); return l ? l.label + ' ' + inr(l.amt) : null; }).filter(Boolean) : [];
+    { const s = c.synth || {}, syn = c.mode === 'synth', rzOn = syn && s.rz && s.rz.on, band = npBand(c), assoc = !bandOn(c), y0 = B.Y[0], fixedHeads = syn ? Object.keys(s.ov || {}).map(k => { const l = y0.lines.find(x => x.key === k); return l ? l.label + ' ' + inr(l.amt) : null; }).filter(Boolean) : [];
       const sc = c.sched || {}, schN = [sc.creditors, sc.debtors].concat((sc.more || []).map(m => m && m.rows)).filter(l => (l || []).some(p => p && p.item && +p.amt)).length;
       [['Source of base-year figures', syn ? (rzOn ? 'Generated by the Randomizer from the turnover and the target net profit; not taken from books of account' : 'Derived from the key figures entered (turnover, fixed assets, deposits) and industry norms; not taken from books of account') : 'Books: ledger balances from TallyPrime, documents or manual entry'],
-        ['Net profit band applied', assoc ? 'Not applied (association / trust)' : band[0] + '% to ' + band[1] + '% of turnover, in every generated and projected year'],
+        ['Net profit band applied', assoc ? 'Not applied (kept for a proprietorship only)' : band[0] + '% to ' + band[1] + '% of turnover, in every generated and projected year'],
         syn && !assoc ? ['Target net profit % used for the base year', npTarget(c) + '%' + (blank((s.a || {}).np) ? ' (picked within the band)' : ' (entered)')] : null,
         syn ? ['Gross profit % asked for', blank((s.a || {}).gp) ? ind.gp + '% (industry norm)' : +s.a.gp + '% (entered)'] : null,
         y0.gpUp ? ['Gross profit % raised', 'From ' + y0.gpUp[0] + '% to ' + y0.gpUp[1] + '%, because the lower figure could not carry the target net profit'] : null,
@@ -2110,7 +2143,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
         syn ? ['Amounts fixed by hand (not generated)', fixedHeads.length ? fixedHeads.join('; ') : 'None'] : null,
         syn ? ['Generated amounts', 'Spread at random over the heads within set ranges and rounded to Rs. ' + ([1, 10, 100, 1000].indexOf(+a.round) >= 0 ? +a.round : 10) + '; variation set ' + (+s.seed || 0)] : null,
         ['Rule for projected years', 'Each income and expense head rises over the previous year within a moderate range; net profit is not allowed to fall; the bank balance is the balancing figure'],
-        B.part ? ['Provisional year', (B.part.months || 12) + ' months of the year taken as on date; the Excel sheets show the full-year estimate'] : null,
+        B.part ? ['Provisional year', (B.part.months || 12) + ' months of the year taken as on date in the sheets marked with that date (' + (blank(a.provBank) ? 'bank balance is the balancing figure' : 'bank balance as per passbook, the difference taken to capital introduced / drawings') + '); the year sheets and Annexures carry the full-year estimate'] : null,
         ['Stock, debtors and creditors in projected years', 'Holding days as in the table below applied to cost of sales, turnover and purchases'],
         ['Schedules', schN ? schN + ' item(s) carry a break-up entered by the user; in projected years each row is scaled in the same proportion' : 'None'],
         ['Bank and party names', 'Only as entered by the user; none are generated']].filter(Boolean).forEach(([k, v]) => { put(ws, 'A' + te, k, { box: 'all' }); const cl = put(ws, 'B' + te, v, { box: 'all' }); cl.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' }; ws.mergeCells(te, 2, te, Math.max(2, Math.min(6, B.Y.length + 1))); ws.getRow(te).height = Math.max(18, Math.ceil(String(v).length / 85) * 15); te++; });
