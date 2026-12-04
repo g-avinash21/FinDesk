@@ -1,0 +1,96 @@
+/* FinSuite credit engine: schemes, project cost & means of finance, bank-norm optimiser, stress test */
+'use strict';
+const SCHEMES = {
+  general: { n: 'General MSME Bank Loan', margin: 25, wcMargin: 25, note: 'Standard bank margin: 25% on fixed assets and on working capital.' },
+  pmegp: { n: 'PMEGP', margin: 10, wcMargin: 10, note: 'Margin money subsidy 15% / 25% (general, urban / rural) or 25% / 35% (special category, urban / rural). Own contribution 10% (general) or 5% (special). Subsidy is held in a term deposit for 3 years and then adjusted against the loan; no interest is charged on that portion meanwhile. Ceiling on project cost: Rs. 50 lakh manufacturing, Rs. 20 lakh service.' },
+  mudra: { n: 'PM Mudra Yojana (PMMY)', margin: 10, wcMargin: 10, note: 'Shishu up to Rs. 50,000 · Kishor up to Rs. 5 lakh · Tarun up to Rs. 10 lakh · Tarun Plus up to Rs. 20 lakh. Collateral-free.' },
+  cgtmse: { n: 'CGTMSE-covered Collateral-free Loan', margin: 25, wcMargin: 25, cgFee: 0.85, note: 'Collateral-free credit up to Rs. 5 crore under guarantee cover. Annual guarantee fee (default 0.85% of the outstanding, editable) is charged to the Profit & Loss side.' }
+};
+const mudraCat = v => v <= 0 ? '—' : v <= 50000 ? 'Shishu' : v <= 500000 ? 'Kishor' : v <= 1000000 ? 'Tarun' : v <= 2000000 ? 'Tarun Plus' : 'Above the Mudra ceiling of Rs. 20 lakh';
+function projDefaults(c) {
+  c.proj = Object.assign({ bizMode: c.mode === 'synth' ? 'new' : 'existing', facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null }, c.proj || {});
+  return c.proj;
+}
+// loans the user entered directly (not built from a scheme): when only these exist, the report presents the unit as it is actually financed
+function ownLoans(c) { return c.loans.some(l => l.id === 'schTL' || l.id === 'schWC') ? [] : c.loans.filter(l => +l.amount > 0); }
+function projectCost(c, B) {
+  const p = projDefaults(c);
+  if (p.cost && p.cost.length) return p.cost.map(x => ({ item: x.item, amt: +x.amt || 0, type: x.type || 'fixed' }));
+  const a = agg(B, 0), wc = Math.max(0, R(a.debtors + a.stock + a.cash - a.creditors - a.otherCL));
+  if (ownLoans(c).length) return B.Y[0].r.fa.rows.filter(b => b.close > 0).map(b => ({ item: b.name, amt: b.close, type: 'fixed' })).concat([{ item: 'Investments, deposits and advances', amt: R(a.invest + a.loansAdv), type: 'fixed' }, { item: 'Stock', amt: R(a.stock), type: 'wc' }, { item: 'Receivables', amt: R(a.debtors), type: 'wc' }, { item: 'Cash and bank balances', amt: R(a.cash + a.bank), type: 'wc' }]).filter(x => x.amt > 0);
+  if (p.bizMode === 'new') return B.Y[0].r.fa.rows.filter(b => b.gross > 0).map(b => ({ item: b.name, amt: b.gross, type: 'fixed' })).concat([{ item: 'Working capital requirement (one operating cycle)', amt: wc, type: 'wc' }]);
+  const a1 = B.Y[1] ? agg(B, 1) : a, inc = Math.max(0, R((a1.debtors + a1.stock - a1.creditors) - (a.debtors + a.stock - a.creditors)));
+  return [{ item: 'Proposed additions to fixed assets', amt: +(c.assum.capex || [])[0] || 0, type: 'fixed' }, { item: 'Additional working capital requirement', amt: p.facility === 'TL' ? inc : wc, type: 'wc' }];
+}
+function meansOfFinance(c, B) {
+  const p = projDefaults(c), S = SCHEMES[p.scheme], cost = projectCost(c, B), F = sum(cost.filter(x => x.type !== 'wc').map(x => x.amt)), W = sum(cost.filter(x => x.type === 'wc').map(x => x.amt)), total = F + W;
+  let mF = blank(p.marginPct) ? S.margin : +p.marginPct, mW = blank(p.marginPct) ? S.wcMargin : +p.marginPct, subPct = 0; const notes = [];
+  if (p.scheme === 'pmegp') { const sp = p.cat === 'special', ru = p.area === 'rural'; mF = mW = sp ? 5 : 10; subPct = sp ? (ru ? 35 : 25) : (ru ? 25 : 15);
+    const cap = natureOf(c) === 'S' ? 2000000 : 5000000; if (total > cap) notes.push('Project cost exceeds the PMEGP ceiling of Rs. ' + inr(cap) + ' for this activity; subsidy is computed on the ceiling.'); }
+  const wantTL = p.facility !== 'WC', wantWC = p.facility !== 'TL';
+  let tl = wantTL ? R(F * (1 - mF / 100)) : 0, wcl = wantWC ? R(W * (1 - mW / 100)) : 0; const ol = ownLoans(c);
+  let other = 0; if (ol.length && !(p.cost && p.cost.length)) { const a = agg(B, 0); tl = R(a.tl); wcl = R(a.od); other = R(a.creditors + a.otherCL + a.unsecured); notes.push('Existing unit: assets and their financing are shown as per the Balance Sheet for ' + a.label + '.'); }
+  else if (ol.length) { tl = sum(ol.filter(l => l.kind !== 'OD').map(l => +l.amount)); wcl = sum(ol.filter(l => l.kind === 'OD').map(l => +l.amount)); notes.push('Bank finance is shown as per the loans entered under Financials - Loans.'); }
+  let subsidy = 0;
+  if (subPct) { const cap = natureOf(c) === 'S' ? 2000000 : 5000000; subsidy = Math.min(R(Math.min(total, cap) * subPct / 100), tl || wcl); }
+  if (p.scheme === 'mudra') { notes.push('Mudra category for a total loan of Rs. ' + inr(tl + wcl) + ': ' + mudraCat(tl + wcl) + '.'); if (tl + wcl <= 50000) notes.push('Shishu loans normally carry nil margin.'); }
+  if (p.scheme === 'cgtmse' && tl + wcl > 50000000) notes.push('Loan exceeds the Rs. 5 crore guarantee ceiling.');
+  const own = total - tl - wcl - other;
+  return { cost, F, W, total, tl, wcl, other, own, ownPct: total ? own / total * 100 : 0, subsidy, subPct, mF, mW, notes, scheme: S };
+}
+function applyScheme(c) {
+  const p = projDefaults(c), B = buildYears(c), m = meansOfFinance(c, B), from = p.bizMode === 'new' ? 0 : 1;
+  c.loans = c.loans.filter(l => l.id !== 'schTL' && l.id !== 'schWC');
+  if (m.tl > 0) c.loans.push({ id: 'schTL', name: 'Term Loan' + (p.scheme === 'general' ? '' : ' (' + m.scheme.n.replace(/ \(.*/, '') + ')'), kind: 'TL', amount: m.tl, rate: +p.rate || 0, months: +p.months || 60, morat: +p.morat || 0, fromYear: from, startMonth: +p.startMonth || 0, subsidy: m.subsidy, cgFee: p.scheme === 'cgtmse' ? (blank(p.cgFee) ? SCHEMES.cgtmse.cgFee : +p.cgFee) : 0 });
+  if (m.wcl > 0) c.loans.push({ id: 'schWC', name: 'Working Capital Limit (CC / OD)', kind: 'OD', amount: m.wcl, rate: +p.wcRate || 0, fromYear: from, startMonth: 0, cgFee: p.scheme === 'cgtmse' ? (blank(p.cgFee) ? SCHEMES.cgtmse.cgFee : +p.cgFee) : 0 });
+  if (p.cost && p.cost.length) { if (c.mode === 'synth' && p.bizMode === 'new') { c.synth.a.fixedAssets = m.F; } else if (p.bizMode !== 'new') { c.assum.capex = c.assum.capex || []; c.assum.capex[0] = m.F; } }
+  return m;
+}
+function bankMetrics(c, B) {
+  const rows = B.Y.map((y, i) => { const a = agg(B, i), cl = a.cl + a.cmNext; return { label: a.label, i, dscr: a.dscr, cr: cl > 0 ? a.ca / cl : null, tol: a.capital > 0 ? (a.liab - a.capital) / a.capital : Infinity, a }; });
+  const use = rows.length > 1 ? rows.filter(r => r.i > 0 || B.Y[0].synth) : rows, ds = dscrSet(B);
+  const crs = use.filter(r => r.cr != null).map(r => r.cr);
+  return { rows, use, minDscr: ds.min, avgDscr: ds.avg, minCR: crs.length ? Math.min(...crs) : null, maxTol: Math.max(...use.map(r => r.tol)) };
+}
+function optimize(c) {
+  const A = c.assum, ind = getInd(c), B0 = buildYears(c), r0 = B0.Y[0].r, m0 = bankMetrics(c, B0);
+  const eff = { g: +A.g || 0, expG: +A.expG || 0, drawPct: blank(A.drawPct) ? R((r0.np > 0 ? Math.min(.95, r0.draw / r0.np) : .6) * 100) : +A.drawPct, gp: blank(A.gp) ? (r0.sales ? r2(r0.gp / r0.sales * 100) : null) : +A.gp };
+  const before = Object.assign({}, eff, { months: c.loans.map(l => +l.months || 0) }), hasGP = eff.gp != null && !isIE(c), gpMax = hasGP ? Math.max(eff.gp, Math.min(ind.gr[1] || eff.gp + 3, eff.gp + 3)) : 0;
+  const met = m => ({ d: m.minDscr == null || m.minDscr >= 1.5, c: m.minCR == null || m.minCR >= 1.33, t: m.maxTol <= 3 });
+  const set = () => { A.g = eff.g; A.expG = eff.expG; A.drawPct = eff.drawPct; if (hasGP) A.gp = eff.gp; };
+  let m = m0, it = 0;
+  const lev = [
+    () => { const l = c.loans.find(l => l.kind !== 'OD' && (+l.months || 0) < 84 && (+l.months || 0) > 0); if (l) { l.months = Math.min(84, +l.months + 12); return 1; } },
+    () => { if (eff.expG > 3) { eff.expG = Math.max(3, r2(eff.expG - 0.5)); return 1; } },
+    () => { if (hasGP && eff.gp < gpMax) { eff.gp = Math.min(gpMax, r2(eff.gp + 0.25)); return 1; } },
+    () => { if (eff.g < 15) { eff.g = r2(eff.g + 0.5); return 1; } }
+  ];
+  while (it++ < 120) {
+    const ok = met(m); if (ok.d && ok.c && ok.t) break; let moved = 0;
+    if ((!ok.c || !ok.t) && eff.drawPct > 20) { eff.drawPct = Math.max(20, eff.drawPct - 5); moved = 1; }
+    for (let j = 0; j < lev.length && !moved; j++) moved = lev[(it - 1 + j) % lev.length]() || 0;
+    if (!moved) break; set(); m = bankMetrics(c, buildYears(c));
+  }
+  const diffs = [], d = (what, a, b, u) => { if (a !== b) diffs.push({ what, from: a + u, to: b + u }); };
+  d('Sales growth per year', before.g, eff.g, '%'); d('Expense inflation per year', before.expG, eff.expG, '%'); d('Drawings as % of profit', before.drawPct, eff.drawPct, '%'); if (hasGP) d('Gross profit margin', before.gp, eff.gp, '%');
+  c.loans.forEach((l, i) => d('Repayment period — ' + l.name, before.months[i], +l.months || 0, ' months'));
+  if (!diffs.length) { A.g = before.g; }
+  c.optLog = { diffs, before: { minDscr: m0.minDscr, minCR: m0.minCR, maxTol: m0.maxTol }, after: { minDscr: m.minDscr, minCR: m.minCR, maxTol: m.maxTol }, met: met(m) };
+  return c.optLog;
+}
+function cashSeries(c, B) { // project cash flows for payback / NPV / IRR
+  const p = projDefaults(c), m = meansOfFinance(c, B), from = p.bizMode === 'new' || B.Y[0].synth ? 0 : Math.min(1, B.Y.length - 1), yrs = [];
+  for (let i = from; i < B.Y.length; i++) yrs.push(agg(B, i));
+  const cost = m.total || agg(B, 0).fa + Math.max(0, agg(B, 0).ca - agg(B, 0).cl);
+  const last = yrs[yrs.length - 1], term = last ? last.fa + Math.max(0, last.debtors + last.stock - last.creditors - last.otherCL) : 0;
+  const cf = [-cost].concat(yrs.map((a, i) => a.accr + (i === yrs.length - 1 ? term : 0)));
+  let cum = 0, pay = null; yrs.forEach((a, i) => { const acc = a.np + a.dep; if (pay == null && cum + acc >= cost && acc > 0) pay = i + (cost - cum) / acc; cum += acc; });
+  const disc = (+c.assum.disc || 12) / 100;
+  return { yrs, cost, cf, term, payback: pay, npv: cost ? npv(disc, cf) : null, irr: cost > 0 ? irr(cf) : null, disc };
+}
+function stress(c) {
+  return [['Base case', {}], ['Revenue lower by 10%', { sales: .9 }], ['Direct cost higher by 10%', { dc: 1.1 }], ['Interest rate higher by 1%', { rate: 1 }]].map(([n, tw]) => {
+    const B = buildYears(c, tw), ds = dscrSet(B), cs = cashSeries(c, B), a = agg(B, Math.min(1, B.Y.length - 1));
+    return { n, minDscr: ds.min, avgDscr: ds.avg, np: a.np, irr: cs.irr, bep: a.bep, bepPct: a.bep != null && a.revenue ? a.bep / a.revenue * 100 : null, label: a.label };
+  });
+}

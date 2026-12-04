@@ -1,0 +1,540 @@
+/* FinSuite core: deterministic accounting engine (no UI). All amounts in rupees. */
+'use strict';
+const R = x => Math.round(+x || 0), r2 = x => Math.round((+x || 0) * 100) / 100;
+const sum = a => a.reduce((s, x) => s + Math.round((+x || 0) * 100), 0) / 100;
+const uid = () => 'i' + Math.random().toString(36).slice(2, 9);
+const clone = o => JSON.parse(JSON.stringify(o));
+const blank = v => v == null || v === '';
+function inr(x, dec) {
+  if (x == null || isNaN(x)) return '';
+  const neg = x < 0; x = Math.abs(x);
+  let [i, d] = (dec ? x.toFixed(2) : String(Math.round(x))).split('.');
+  let l3 = i.slice(-3), rest = i.slice(0, -3);
+  if (rest) l3 = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' + l3;
+  return (neg ? '-' : '') + l3 + (d ? '.' + d : '');
+}
+function num(s) {
+  if (typeof s === 'number') return s;
+  if (s == null) return 0;
+  const m = String(s).replace(/[^0-9.\-()]/g, '');
+  if (!/\d/.test(m)) return 0;
+  const v = parseFloat(m.replace(/[()\-]/g, '')) || 0;
+  return /^\(|^-/.test(m) ? -v : v;
+}
+function h01(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
+function fyLabel(fy, k) { const s = parseInt(fy, 10) + k; return s + '-' + String((s + 1) % 100).padStart(2, '0'); }
+const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 28);
+
+/* ---------- reference tables ---------- */
+const DEP_BLOCKS = [['Plant & Machinery', 15], ['Furniture & Fittings', 10], ['Computers & Software', 40], ['Motor Vehicles', 15], ['Commercial Vehicles (on hire)', 30], ['Building (Non-residential)', 10], ['Building (Residential)', 5], ['Temporary Structures', 40], ['Intangible Assets', 25], ['Land / Immoveable Property', 0]];
+const NATURES = { T: 'Retail / Wholesale Trader', M: 'Manufacturing / Processing', H: 'Hybrid (Service + Sales)', S: 'Service / Professional', A: 'Association / AOP / Trust' };
+const STATUSES = { proprietorship: 'Proprietorship', partnership: 'Partnership Firm / LLP', individual: 'Individual / Professional', aop: 'Association / AOP / Trust' };
+const SRC = { anchor: 'Anchor', doc: 'From GST/AIS', bank: 'From Bank/SOA', prior: 'From Prior Year', tally: 'From Tally', linked: 'Auto-Linked', industry: 'Industry-Derived', plug: 'Derived/Plug', manual: 'User Input', custom: 'Custom', proj: 'Projected' };
+// standard keyed heads: key -> section + label
+const K = {
+  sales: ['sales', 'Sales'], svc: ['income', 'Professional / Service Receipts'], svc2: ['income', 'Consultation / Service Receipts'], purch: ['purchases', 'Purchases'],
+  sal: ['indirect', 'Salaries & Staff Wages'], rent: ['indirect', 'Rent'], elec: ['indirect', 'Electricity Charges'], tel: ['indirect', 'Telephone & Internet Charges'],
+  fuel: ['indirect', 'Vehicle Fuel & Running Expenses'], rep: ['indirect', 'Repairs & Maintenance'], ins: ['indirect', 'Insurance'], bankCh: ['indirect', 'Bank Charges'],
+  acc: ['indirect', 'Accounting Charges'], audit: ['indirect', 'Audit Fees'], gstFee: ['indirect', 'GST Late Fee & Interest'], itcWO: ['indirect', 'Ineligible / Written-off ITC'],
+  procFee: ['indirect', 'Loan Processing & Insurance Charges'], intLoan: ['indirect', 'Interest on Loan'], intOD: ['indirect', 'Interest on Bank OD / CC'], misc: ['indirect', 'Miscellaneous Expenses'],
+  fdInt: ['income', 'Interest on Fixed Deposits'], sbInt: ['income', 'Savings Bank Interest'], otherInc: ['income', 'Other Income'],
+  fd: ['invest', 'Fixed Deposits with Bank'], rentAdv: ['loansAdv', 'Rental Advance / Shop Deposit'], ecl: ['loansAdv', 'Electronic Cash Ledger (GST)'], ecrl: ['loansAdv', 'Electronic Credit Ledger (GST)'],
+  itcUn: ['loansAdv', 'GST ITC not claimed'], tds: ['loansAdv', 'TDS Receivable'], staffAdv: ['loansAdv', 'Staff Advances'], debtors: ['debtors', 'Sundry Debtors'], cash: ['cash', 'Cash in Hand'], bank: ['bank', 'Balance with Bank'],
+  creditors: ['curLiab', 'Sundry Creditors'], auditPay: ['curLiab', 'Audit Fees Payable'], gstPay: ['curLiab', 'GST Payable'], tdsPay: ['curLiab', 'TDS Payable'], expPay: ['curLiab', 'Expenses Payable'], taxProv: ['curLiab', 'Provision for Tax'],
+  openStock: ['openStock', 'Opening Stock'], closeStock: ['closeStock', 'Closing Stock']
+};
+const SECS = { sales: 'Sales', openStock: 'Opening Stock', purchases: 'Purchases', direct: 'Direct Expenses', closeStock: 'Closing Stock', indirect: 'Indirect Expenses', income: 'Other Incomes / Receipts', secured: 'Secured Loans', unsecured: 'Unsecured Loans', curLiab: 'Current Liabilities & Provisions', invest: 'Investments & Fixed Deposits', loansAdv: 'Loans & Advances', debtors: 'Sundry Debtors', cash: 'Cash in Hand', bank: 'Bank Balances' };
+// label -> key (used for imports so the cross-checks can find counterparts)
+const KEYRE = [
+  ['indirect', /\bdeprec/i, 'depBooks'], ['indirect', /late fee|gst.*(interest|penalt)/i, 'gstFee'], ['indirect', /ineligible|itc.*(written|reversal|w\/?o)/i, 'itcWO'],
+  ['indirect', /interest.*(od|overdraft|cc\b|cash credit|bank)/i, 'intOD'], ['indirect', /interest.*(loan|term|vehicle|finance|unsecured)|loan interest|finance charges/i, 'intLoan'],
+  ['indirect', /process(ing)? (fee|charge)/i, 'procFee'], ['indirect', /bank (charges|commission)/i, 'bankCh'], ['indirect', /audit/i, 'audit'], ['indirect', /account(ing|s) (charges|fee)|professional charges/i, 'acc'],
+  ['indirect', /\brent\b/i, 'rent'], ['indirect', /salar|wages|staff sal/i, 'sal'], ['indirect', /electric|bescom|power charges/i, 'elec'], ['indirect', /telephone|mobile|internet|broadband/i, 'tel'],
+  ['indirect', /fuel|petrol|diesel/i, 'fuel'], ['indirect', /insurance/i, 'ins'], ['indirect', /repair|maintenance/i, 'rep'],
+  ['income', /(fd|fixed deposit|term deposit).*interest|interest.*(fd|fixed|term dep|deposit)/i, 'fdInt'], ['income', /(sb|saving).*interest|interest.*(sb|saving)/i, 'sbInt'],
+  ['invest', /fixed deposit|\bfd\b|term deposit/i, 'fd'], ['loansAdv', /rent(al)? (advance|deposit)|shop (advance|deposit)|lease deposit/i, 'rentAdv'],
+  ['loansAdv', /cash ledger/i, 'ecl'], ['loansAdv', /credit ledger|gst (input|receivable)|input (cgst|sgst|igst)/i, 'ecrl'], ['loansAdv', /\btds\b|tax deducted/i, 'tds'],
+  ['curLiab', /creditor/i, 'creditors'], ['curLiab', /audit/i, 'auditPay'], ['curLiab', /gst|duties/i, 'gstPay'], ['curLiab', /\btds\b/i, 'tdsPay']
+];
+function keyOf(sec, label) { for (const [s, re, k] of KEYRE) if (s === sec && re.test(label)) return k; return undefined; }
+const ODRE = /\b(od|occ|cc)\b|overdraft|cash credit/i;
+
+/* ---------- industry knowledge graph ---------- */
+const BASE_EXP = [['Salaries & Staff Wages', 34, 'sal'], ['Electricity Charges', 7, 'elec'], ['Telephone & Internet Charges', 2.2, 'tel'], ['Printing & Stationery', 1.6], ['Repairs & Maintenance', 4.4, 'rep'], ['Travelling & Conveyance', 3.7], ['Staff Welfare Expenses', 2.3], ['Trade Licence, Rates & Taxes', 1.3], ['Insurance', 1.9, 'ins'], ['Miscellaneous Expenses', 2.1, 'misc']];
+const I = (id, n, nat, re, gp, gr, np, sd, dd, cd, dir, ex, w, fa, rec) => ({ id, n, nat, re, gp, gr, np, sd, dd, cd, dir, ex, w: w || {}, fa, rec });
+const INDUSTRIES = [
+  I('textile', 'Textiles, Sarees & Readymade (Retail)', 'T', /textile|saree|silk|cloth|fashion|dress|boutique|readymade/i, 17.5, [11, 26], 5.4, 78, 10, 42, [['Freight & Cartage Inward', 0.55]], [['Shop Maintenance', 2.2], ['Packing Materials & Carry Bags', 1.9], ['Tailoring & Alteration Charges', 2.6], ['Sales Promotion & Discounts', 2.8]], { sal: 38 }, [[1, .5], [2, .14], [3, .36]]),
+  I('garmentmfg', 'Garments Manufacturing', 'M', /garment|apparel|hosiery|stitch|tailor/i, 22, [15, 32], 6.1, 48, 45, 38, [['Job Work & Stitching Charges', 6.4], ['Power & Fuel', 1.3], ['Consumables — Thread, Buttons & Trims', 1.7]], [['Packing & Forwarding', 2.4], ['Machinery Maintenance', 2.6], ['Factory Rent & Upkeep', 1.5]], { sal: 30 }, [[0, .62], [1, .14], [2, .08], [3, .16]]),
+  I('hardware', 'Hardware, Paints & Sanitary', 'T', /hardware|paint|sanitary|plywood|glass|tiles|ceramic/i, 12.5, [8, 18], 4.3, 62, 28, 35, [['Freight, Loading & Unloading', 0.9]], [['Shop Maintenance', 1.8], ['Delivery Vehicle Hire', 3.2], ['Commission & Brokerage', 2]], {}, [[1, .42], [2, .13], [3, .45]]),
+  I('electrical', 'Electricals & Electronics Goods', 'T', /electric|electronic|cable|lighting|switch|appliance/i, 13.5, [8, 20], 4.6, 55, 30, 36, [['Freight & Cartage Inward', 0.7]], [['Shop Maintenance', 1.7], ['Installation & Service Charges', 2.9], ['Warranty & Replacement Costs', 1.5]], {}, [[1, .46], [2, .16], [3, .38]]),
+  I('kirana', 'Provisions, Kirana & General Stores', 'T', /provision|kirana|general store|departmental|super ?market|mart\b|stores?\b|traders?\b|agenc/i, 9.5, [6, 14], 3.6, 26, 5, 18, [['Freight, Hamali & Cartage', 0.6]], [['Shop Maintenance', 1.9], ['Packing Materials', 2.3], ['Shortage & Wastage', 1.4]], { sal: 36 }, [[1, .55], [2, .12], [3, .33]]),
+  I('foodmfg', 'Foods, Bakery & Condiments (Manufacturing)', 'M', /food|bakery|sweet|condiment|snack|namkeen|pickle|masala|catering/i, 26, [18, 36], 7.2, 18, 14, 24, [['Gas & Fuel', 2.6], ['Kitchen / Production Labour', 5.2], ['Packaging Materials', 2.2]], [['FSSAI & Licence Renewals', 0.6], ['Delivery & Transport', 3.4], ['Cleaning & Pest Control', 1.2]], { sal: 30, elec: 9 }, [[0, .56], [1, .2], [2, .06], [3, .18]]),
+  I('restaurant', 'Restaurant, Hotel & Darshini', 'M', /restaurant|hotel|darshini|cafe|canteen|mess\b|bar\b|dhaba|tiffin/i, 34, [24, 45], 8.5, 7, 2, 14, [['Gas & Fuel', 4.3], ['Cooks & Kitchen Labour', 8.6]], [['FSSAI & Licence Renewals', 0.8], ['Crockery & Utensils Replacement', 1.9], ['Cleaning & Housekeeping', 2.6], ['Online Aggregator Commission', 3.1]], { sal: 32, elec: 10 }, [[0, .34], [1, .5], [2, .06], [3, .1]]),
+  I('flourmill', 'Flour Mill / Roller Mill', 'M', /flou?r mill|floor mill|roller|atta|rava|dal mill|pulses/i, 11.5, [7, 16], 3.9, 24, 20, 16, [['Power & Electricity (Mill)', 2.7], ['Hamali, Loading & Unloading', 1.1], ['Gunny Bags & Packing', 0.8]], [['Machinery Repairs & Spares', 5.2], ['Weighbridge & Market Fees', 1.1], ['Transport Outward', 3.6]], { sal: 30, elec: 2 }, [[0, .7], [1, .06], [2, .04], [3, .2]]),
+  I('ricemill', 'Rice / Oil Mill & Agro Processing', 'M', /rice mill|oil mill|ginning|agro|cashew|coffee curing|jaggery/i, 9.5, [6, 14], 3.3, 38, 22, 14, [['Power & Fuel', 2.3], ['Hamali & Processing Labour', 1.4], ['Bags & Packing', 0.7]], [['Machinery Repairs & Spares', 4.8], ['Market Fee & Brokerage', 2.1], ['Transport Outward', 3.3]], { sal: 30, elec: 2 }, [[0, .68], [5, .12], [3, .2]]),
+  I('cnc', 'CNC, Machining & Tooling', 'M', /cnc|machin|tool|precision|engineering works|lathe|vmc|die\b/i, 31, [22, 42], 9.2, 30, 58, 34, [['Power & Electricity (Factory)', 3.6], ['Job Work Charges', 4.9], ['Consumables, Inserts & Coolants', 3.1]], [['Machinery Maintenance & AMC', 5.6], ['Calibration & Testing', 1.2], ['Factory Rent & Upkeep', 1.5]], { sal: 36, elec: 2 }, [[0, .78], [1, .05], [2, .07], [3, .1]]),
+  I('fabrication', 'Fabrication & Engineering Works', 'M', /fabricat|welding|steel works|industr|engineer|enterprises/i, 24, [16, 34], 7.4, 34, 50, 36, [['Power & Electricity (Factory)', 2.4], ['Labour & Job Work', 6.3], ['Welding Rods, Gas & Consumables', 2.2]], [['Machinery Maintenance', 4.2], ['Transport & Erection Charges', 3.6]], { sal: 32 }, [[0, .7], [1, .06], [2, .06], [3, .18]]),
+  I('blocks', 'Concrete Blocks, Bricks & Building Materials (Mfg)', 'M', /concrete|block|brick|paver|rmc|cement product|hollow/i, 30, [20, 40], 9, 16, 26, 22, [['Power & Diesel (Plant)', 3.4], ['Production Labour', 6.8], ['Pallets, Moulds & Consumables', 1.3]], [['Machinery Repairs & Spares', 4.6], ['Loading & Transport Outward', 5.2], ['Water Charges', 0.9]], { sal: 26 }, [[0, .82], [3, .12], [2, .03], [1, .03]]),
+  I('pharmacy', 'Medical Store / Pharmacy', 'T', /medical|pharma|chemist|drug|medicals|surgical/i, 16.5, [12, 22], 5.8, 46, 6, 30, [['Freight & Cartage Inward', 0.3]], [['Drug Licence & Renewals', 0.7], ['Expired Stock Written Off', 1.6], ['Refrigeration & Storage Upkeep', 1.2]], { sal: 40 }, [[1, .56], [2, .2], [3, .24]]),
+  I('clinicpharm', 'Clinic with Pharmacy', 'H', /clinic.*(pharm|medic)|nursing home|hospital|poly ?clinic|diagnostic/i, 22, [15, 30], 14, 34, 5, 28, [['Freight & Cartage Inward', 0.3]], [['Medical Consumables', 4.8], ['Lab & Diagnostic Charges', 3.6], ['Bio-medical Waste Disposal', 0.8], ['Equipment AMC', 2.4]], { sal: 42 }, [[0, .52], [1, .26], [2, .12], [3, .1]]),
+  I('doctor', 'Doctor / Dental / Clinic (Service)', 'S', /\bdr\b|doctor|dental|clinic|physio|ortho|eye care/i, 0, [0, 0], 46, 0, 4, 0, [], [['Medical Consumables', 9.5], ['Equipment AMC', 3.2], ['Professional Membership & Journals', 1.1], ['Clinic Housekeeping', 2.6]], { sal: 40 }, [[0, .5], [1, .26], [2, .12], [3, .12]], 'Professional Fees & Consultation Receipts'),
+  I('professional', 'CA / Advocate / Consultant / Architect', 'S', /consult|advocate|architect|associates|chartered|auditor|legal|advis|design studio/i, 0, [0, 0], 42, 0, 32, 0, [], [['Professional Membership & Subscriptions', 1.8], ['Software Subscriptions', 4.2], ['Books & Periodicals', 1.1], ['Office Maintenance', 3.6]], { sal: 52 }, [[2, .44], [1, .34], [3, .22]], 'Professional Fees Received'),
+  I('itservices', 'IT & Software Services', 'S', /software|infotech|technolog|\bit\b|digital|web|systems|solutions/i, 0, [0, 0], 24, 0, 48, 0, [], [['Cloud, Hosting & Software Licences', 9.4], ['Sub-contracting / Freelancer Charges', 12.6], ['Office Maintenance', 2.9]], { sal: 70 }, [[2, .66], [1, .24], [3, .1]], 'Service Receipts'),
+  I('transport', 'Transport / Lorry / Travels', 'S', /transport|lorry|logistic|travels|cargo|carrier|tours|cab\b|taxi|earth ?mover/i, 0, [0, 0], 9.5, 0, 32, 0, [], [['Diesel & Fuel', 88, 'fuelOp'], ['Driver Batta & Trip Expenses', 22], ['Tyres, Spares & Vehicle Repairs', 19], ['Toll, Permit & RTO Taxes', 9.5], ['Vehicle Insurance', 6.2]], { sal: 24, elec: 1 }, [[4, .9], [1, .04], [2, .06]], 'Freight / Hire Charges Received'),
+  I('contractor', 'Civil / Electrical Contractor', 'M', /contract|construct|builder|infra|civil|developers|projects/i, 16, [10, 22], 6.8, 28, 46, 40, [['Labour Charges', 14.5], ['Site Expenses', 1.8], ['Machinery Hire Charges', 2.6]], [['Tender & Registration Fees', 0.9], ['Site Transport', 3.4], ['Labour Welfare & Cess', 1.3]], { sal: 26 }, [[0, .5], [3, .34], [2, .08], [1, .08]]),
+  I('pg', 'PG / Hostel / Lodging', 'S', /\bpg\b|hostel|paying guest|lodge|lodging|residency|service apartment|stay/i, 0, [0, 0], 24, 0, 3, 0, [], [['Groceries, Vegetables & Provisions', 44], ['Cooking Gas', 7.5], ['Housekeeping & Laundry', 9.6], ['Water & Tanker Charges', 5.4], ['Building Maintenance', 6.8]], { sal: 22, elec: 13 }, [[1, .7], [0, .16], [2, .06], [3, .08]], 'Accommodation & Mess Receipts'),
+  I('rwa', 'RWA / Apartment Owners Association', 'A', /association|owners|welfare|rwa|apartment|society|sangha|residents/i, 0, [0, 0], 6, 0, 22, 0, [], [['Security Service Charges', 38], ['Housekeeping Charges', 21], ['Lift & Generator AMC', 9.4], ['Water & Tanker Charges', 11.6], ['Garden & Common Area Upkeep', 4.3], ['Diesel for DG Set', 5.2]], { sal: 9, elec: 24 }, [[0, .6], [1, .28], [2, .12]], 'Maintenance Collections from Members'),
+  I('trust', 'Trust / Club / Educational Institution', 'A', /trust|club|foundation|school|vidya|education|temple|samithi|charit/i, 0, [0, 0], 8, 0, 8, 0, [], [['Programme & Activity Expenses', 34], ['Building Maintenance', 8.2], ['Honorarium', 7.4], ['Donations & Charity', 5.5]], { sal: 40 }, [[5, .5], [1, .3], [2, .2]], 'Subscriptions, Fees & Donations Received'),
+  I('garage', 'Auto Garage & Spares', 'H', /garage|auto|motors|spares|service (centre|station)|tyres?|car care|wheel/i, 21, [14, 30], 9, 40, 14, 30, [['Freight & Cartage Inward', 0.5]], [['Workshop Consumables & Lubricants', 5.6], ['Tools & Equipment Maintenance', 2.8], ['Outside Job Work', 4.4]], { sal: 40 }, [[0, .5], [1, .2], [2, .08], [3, .22]]),
+  I('jewellery', 'Jewellery & Bullion', 'T', /jewel|gold|bullion|silver|bangle|diamond/i, 7.5, [4, 12], 3.1, 96, 4, 10, [['Making & Wastage Charges', 1.6]], [['Hallmarking & Assaying Charges', 0.9], ['Security Service', 3.4], ['Locker & Vault Charges', 0.8], ['Showroom Maintenance', 2.6]], { sal: 34, ins: 5 }, [[1, .62], [2, .14], [3, .24]]),
+  I('mobile', 'Mobiles, Computers & Accessories', 'T', /mobile|computer|laptop|telecom|cellular|gadget/i, 8.5, [5, 13], 3.2, 32, 10, 20, [['Freight & Courier Inward', 0.35]], [['Showroom Maintenance', 2.1], ['Finance Scheme Subvention', 2.4], ['Service & Repair Outsourcing', 1.8]], { sal: 40 }, [[1, .5], [2, .26], [3, .24]]),
+  I('steel', 'Steel, Cement & Building Materials Trader', 'T', /steel|cement|iron|tmt|pipes?|sand|jelly|aggregate/i, 6.5, [3.5, 10], 2.6, 30, 34, 26, [['Freight, Loading & Unloading', 1.2]], [['Weighbridge Charges', 0.9], ['Delivery Vehicle Running', 6.4], ['Commission & Brokerage', 2.6]], { sal: 30 }, [[3, .5], [1, .28], [2, .1], [0, .12]]),
+  I('printing', 'Printing Press & Flex / Offset', 'M', /print|flex|offset|digital press|xerox|graphics|signage/i, 28, [20, 38], 9.4, 22, 34, 30, [['Power & Electricity', 2.8], ['Ink, Plates & Consumables', 4.6], ['Binding & Finishing Labour', 3.4]], [['Machinery AMC & Repairs', 5.2], ['Design & DTP Charges', 2.3]], { sal: 34 }, [[0, .7], [2, .14], [1, .08], [3, .08]]),
+  I('agri', 'Fertilisers, Seeds & Agri Inputs', 'T', /fertili|seed|pesticide|agri|krishi|nursery|feeds?/i, 8.5, [5, 12], 3.4, 50, 38, 34, [['Freight, Hamali & Cartage', 0.9]], [['Licence & Renewal Fees', 0.8], ['Godown Rent & Upkeep', 3.2], ['Field Promotion Expenses', 2.4]], {}, [[1, .46], [2, .12], [3, .42]]),
+  I('battery', 'Batteries, Tyres & Lubricants Dealer', 'T', /batter|inverter|ups\b|lubric|solar/i, 13, [8, 19], 4.5, 44, 22, 32, [['Freight & Cartage Inward', 0.6]], [['Installation & Service Charges', 3.2], ['Warranty Replacement Costs', 2.1], ['Shop Maintenance', 1.7]], {}, [[1, .4], [2, .14], [3, .46]]),
+  I('dairy', 'Dairy, Milk Products & Poultry', 'M', /dairy|milk|poultry|farm|hatcher|egg/i, 14, [9, 20], 4.8, 9, 8, 15, [['Feed & Fodder Handling', 1.2], ['Chilling & Power Charges', 2.2], ['Farm Labour', 3.4]], [['Veterinary & Medicines', 3.6], ['Collection & Delivery Transport', 6.2], ['Cans & Crates Replacement', 1.4]], { sal: 26, elec: 3 }, [[0, .5], [5, .2], [3, .26], [2, .04]]),
+  I('salon', 'Salon, Spa & Fitness', 'S', /salon|saloon|spa\b|beauty|parlou?r|gym|fitness|studio/i, 0, [0, 0], 22, 0, 2, 0, [], [['Cosmetics & Consumables', 16.5], ['Laundry & Housekeeping', 4.2], ['Equipment Maintenance', 3.6], ['Advertisement & Promotions', 5.4]], { sal: 46, elec: 9 }, [[1, .56], [0, .34], [2, .1]], 'Service Receipts')
+];
+const GENERIC = { T: 'kirana', M: 'fabrication', H: 'garage', S: 'professional', A: 'rwa' };
+
+/* ---------- detection ---------- */
+function statusOf(c) {
+  if (c.statusOv) return c.statusOv;
+  const pan = (c.pan || (c.gstin || '').slice(2, 12) || '').toUpperCase(), ch = pan[3];
+  if (ch === 'F') return 'partnership';
+  if ('ATBJ'.includes(ch || '~')) return 'aop';
+  if (/\bllp\b|& co\b|& sons|brothers|\bbros\b|partners/i.test(c.name || '')) return 'partnership';
+  if (/association|trust|society|sangha|club|samithi|welfare/i.test(c.name || '')) return 'aop';
+  if (c.mode === 'manual' && c.base && c.base.partners && c.base.partners.length > 1) return 'partnership';
+  if (c.synth && c.synth.partners && c.synth.partners.length > 1 && c.statusHint === 'partnership') return 'partnership';
+  return c.statusHint || 'proprietorship';
+}
+function statusWhy(c) {
+  if (c.statusOv) return 'manual override';
+  const pan = (c.pan || (c.gstin || '').slice(2, 12) || '').toUpperCase();
+  if (pan.length >= 4 && 'FATBJPH'.includes(pan[3])) return 'PAN 4th character "' + pan[3] + '"';
+  return 'entity name / data structure';
+}
+function getInd(c) {
+  if (c.indOv) return INDUSTRIES.find(i => i.id === c.indOv);
+  const txt = (c.name || '') + ' ' + (c.activity || '');
+  const st = statusOf(c);
+  const hit = INDUSTRIES.find(i => i.re.test(txt) && (st !== 'aop' || i.nat === 'A'));
+  if (hit) return hit;
+  return INDUSTRIES.find(i => i.id === GENERIC[st === 'aop' ? 'A' : rawNature(c) || 'T']);
+}
+function rawNature(c) { // structural signals from the books themselves
+  if (c.mode !== 'manual' || !c.base) return null;
+  const L = c.base.lines, S = s => sum(L.filter(l => l.sec === s).map(l => l.amt));
+  const stock = S('purchases') + S('openStock') + S('closeStock'), sales = S('sales'), svc = sum(L.filter(l => l.sec === 'income' && !/interest|discount|round/i.test(l.label)).map(l => l.amt));
+  if (!stock) return 'S';
+  if (svc > 0.25 * (sales + svc)) return 'H';
+  if (L.some(l => l.sec === 'direct' && /power|labour|job ?work|raw material|consumable|fuel|factory/i.test(l.label))) return 'M';
+  return 'T';
+}
+function natureOf(c) {
+  if (c.natureOv) return c.natureOv;
+  if (statusOf(c) === 'aop') return 'A';
+  const raw = rawNature(c), ind = c.indOv ? INDUSTRIES.find(i => i.id === c.indOv) : INDUSTRIES.find(i => i.re.test((c.name || '') + ' ' + (c.activity || '')));
+  if (raw && ind) { if (raw === 'S') return ind.nat === 'A' ? 'A' : 'S'; if (raw === 'H') return 'H'; return ind.nat === 'M' ? 'M' : raw; }
+  return raw || (ind ? ind.nat : 'T');
+}
+function natureWhy(c) {
+  if (c.natureOv) return 'manual override';
+  if (statusOf(c) === 'aop') return 'legal status is Association / AOP / Trust';
+  const raw = rawNature(c), ind = getInd(c);
+  return (raw ? ({ S: 'no stock or purchases in books', H: 'both sales and service receipts in books', M: 'stock plus factory-type direct expenses', T: 'stock and purchases present' })[raw] + '; ' : '') + 'vertical matched: ' + ind.n;
+}
+const isIE = c => { const n = natureOf(c); return n === 'S' || n === 'A'; };
+// presentation format of the operating statement: automatic from the business nature unless the user picks one
+const FORMATS = { tpl: 'Trading and Profit & Loss Account', mtpl: 'Manufacturing, Trading and Profit & Loss Account', pl: 'Profit & Loss Account', ie: 'Income & Expenditure Account', se: 'Statement of Profit (Single Entry)' };
+function fmtOf(c) { if (FORMATS[c.fmtOv]) return c.fmtOv; const n = natureOf(c); return n === 'S' || n === 'A' ? 'ie' : n === 'M' ? 'mtpl' : 'tpl'; }
+const oneBlock = c => { const f = fmtOf(c); return f === 'pl' || f === 'ie' || f === 'se'; };
+function stmtTitle(c, y) { return (y && y.kind !== 'Actual' ? y.kind + ' ' : '') + FORMATS[fmtOf(c)]; }
+
+/* ---------- fixed assets, loans, Sec 40(b) ---------- */
+function faCalc(fa) {
+  const rows = (fa || []).map(b => {
+    const o = +b.open || 0, a1 = +b.add1 || 0, a2 = +b.add2 || 0, d = +b.del || 0, rate = +b.rate || 0;
+    const gross = o + a1 + a2 - d; let full = o + a1 - d, half = a2;
+    if (full < 0) { half = Math.max(0, half + full); full = 0; }
+    let dep = !blank(b.manualDep) ? +b.manualDep : R(full * rate / 100 + half * rate / 200);
+    dep = Math.max(0, Math.min(dep, Math.max(0, gross)));
+    return Object.assign({}, b, { open: o, add1: a1, add2: a2, del: d, rate, gross, dep, close: gross - dep });
+  });
+  return { rows, dep: sum(rows.map(r => r.dep)), net: sum(rows.map(r => r.close)), gross: sum(rows.map(r => r.gross)) };
+}
+function loanSched(l, nY) {
+  const Y = []; for (let i = 0; i < nY; i++) Y.push({ open: 0, int: 0, prin: 0, close: 0, disb: 0 });
+  const rows = [], g0 = (+l.fromYear || 0) * 12 + (+l.startMonth || 0), r = (+l.rate || 0) / 1200, amt = R(l.amount); let bal = amt;
+  if (l.kind === 'OD') {
+    for (let y = 0; y < nY; y++) { const m = (y + 1) * 12 - Math.max(g0, y * 12); if (m > 0) Y[y].int = R(amt * (+l.rate || 0) / 100 * Math.min(12, m) / 12); }
+  } else {
+    const n = Math.max(0, +l.months || 0), mor = Math.max(0, +l.morat || 0);
+    const emi = n ? R(r ? amt * r / (1 - Math.pow(1 + r, -n)) : amt / n) : 0;
+    const sub = Math.min(amt, +l.subsidy || 0); // PMEGP-style back-ended subsidy: no interest on that part for 36 months, then adjusted against the loan
+    for (let i = 0; i < mor + n && (bal > 0 || i < mor); i++) {
+      const g = g0 + i, open = bal, pre = sub && i === 36 ? Math.min(bal, sub) : 0, int = R(Math.max(0, bal - pre - (i < 36 ? sub : 0)) * r);
+      const prin = pre + (i < mor ? 0 : (i === mor + n - 1 ? bal - pre : Math.max(0, Math.min(bal - pre, emi - int))));
+      bal -= prin; rows.push({ g, n: i + 1, open, int, prin, emi: int + prin - pre, sub: pre, close: bal });
+      const y = Math.floor(g / 12); if (y < nY) { Y[y].int += int; Y[y].prin += prin; }
+    }
+  }
+  let b = 0;
+  for (let y = 0; y < nY; y++) { Y[y].open = b; if (g0 >= y * 12 && g0 < (y + 1) * 12) Y[y].disb = amt; Y[y].close = Y[y].open + Y[y].disb - Y[y].prin; b = Y[y].close; }
+  return { Y, rows };
+}
+function rem40b(bookProfit, newSlab) {
+  const first = newSlab ? 600000 : 300000, min = newSlab ? 300000 : 150000;
+  if (bookProfit <= 0) return min;
+  return R(Math.max(min, Math.min(bookProfit, first) * 0.9) + Math.max(0, bookProfit - first) * 0.6);
+}
+
+// scheme-driven automatic lines for year k: subsidy lock-in deposit + reserve, guarantee fee
+function schemeLines(c, k, sch) {
+  const lines = []; let capAdd = 0, fee = 0;
+  (sch || c.loans.map(l => ({ l, s: loanSched(l, k + 1) }))).forEach(({ l, s }) => {
+    const y0 = +l.fromYear || 0, sub = Math.min(+l.amount || 0, +l.subsidy || 0), yy = s.Y[k]; if (k < y0 || !yy) return;
+    if (sub > 0 && l.kind !== 'OD') { const adjY = Math.floor((y0 * 12 + (+l.startMonth || 0) + 36) / 12);
+      if (k < adjY) { lines.push({ id: 'subTDR:' + l.id, key: 'subTDR', sec: 'invest', label: 'Subsidy held in Term Deposit (3-year lock-in)', amt: sub, src: 'linked', auto: 1 }); lines.push({ id: 'subRes:' + l.id, key: 'subRes', sec: 'unsecured', label: 'Margin Money Subsidy (pending adjustment)', amt: sub, src: 'linked', auto: 1 }); }
+      else if (k === adjY) capAdd += sub; }
+    if (+l.cgFee > 0) { const base = yy.open + yy.disb; if (base > 0) { const v = R(base * l.cgFee / 100); fee += v; lines.push({ id: 'cg:' + l.id, key: 'cgFee', sec: 'indirect', label: 'Credit Guarantee Fee (CGTMSE)', amt: v, src: 'linked', auto: 1 }); } }
+  });
+  return { lines, capAdd, fee };
+}
+
+/* ---------- statement computation for one resolved year ---------- */
+function compute(y, c) {
+  const S = s => sum(y.lines.filter(l => l.sec === s).map(l => l.amt));
+  const fa = faCalc(y.fa), dep = fa.dep;
+  const o = { fa, dep, sales: S('sales'), openStock: S('openStock'), purchases: S('purchases'), direct: S('direct'), closeStock: S('closeStock'), income: S('income'), indirect: S('indirect'),
+    secured: S('secured'), unsecured: S('unsecured'), curLiab: S('curLiab'), invest: S('invest'), loansAdv: S('loansAdv'), debtors: S('debtors'), cash: S('cash'), bank: S('bank') };
+  o.creditors = sum(y.lines.filter(l => l.sec === 'curLiab' && l.key === 'creditors').map(l => l.amt));
+  o.gp = r2(o.sales + o.closeStock - o.openStock - o.purchases - o.direct);
+  o.npBefore = r2(o.gp + o.income - o.indirect - dep);
+  const st = statusOf(c), ps = st === 'partnership' ? (y.partners || []) : [];
+  o.partners = ps.map(p => Object.assign({}, p, { fixed: +p.fixed || 0, curOpen: +p.curOpen || 0, add: +p.add || 0, draw: +p.draw || 0, rem: +p.rem || 0, ratio: +p.ratio || 0, intRate: blank(p.intRate) ? 0 : +p.intRate, int: R((+p.fixed || 0) * (blank(p.intRate) ? 0 : +p.intRate) / 100) }));
+  o.totInt = sum(o.partners.map(p => p.int)); o.totRem = sum(o.partners.map(p => p.rem));
+  o.np = r2(o.npBefore - o.totInt - o.totRem);
+  const tr = sum(o.partners.map(p => p.ratio)) || 1; let acc = 0;
+  o.partners.forEach((p, i) => { p.share = i === o.partners.length - 1 ? r2(o.np - acc) : r2(o.np * p.ratio / tr); acc = r2(acc + p.share); p.curClose = r2(p.curOpen + p.add + p.int + p.rem + p.share - p.draw); });
+  const cap = y.cap || {};
+  o.capOpen = ps.length ? sum(o.partners.map(p => p.fixed + p.curOpen)) : +cap.open || 0;
+  o.capAdd = ps.length ? sum(o.partners.map(p => p.add)) : +cap.add || 0;
+  o.draw = ps.length ? sum(o.partners.map(p => p.draw)) : +cap.draw || 0;
+  o.capClose = ps.length ? sum(o.partners.map(p => p.fixed + p.curClose)) : r2(o.capOpen + o.np + o.capAdd - o.draw);
+  o.capitalTotal = o.capClose;
+  o.liab = r2(o.capitalTotal + o.secured + o.unsecured + o.curLiab);
+  o.assets = r2(fa.net + o.invest + o.loansAdv + o.debtors + o.closeStock + o.cash + o.bank);
+  o.diff = r2(o.liab - o.assets);
+  o.allowInt = sum(o.partners.map(p => R(p.fixed * Math.min(p.intRate, 12) / 100)));
+  o.bookProfit = r2(o.npBefore - o.allowInt);
+  o.maxRem = ps.length ? rem40b(o.bookProfit, parseInt(c.fy, 10) + (y.idx || 0) >= 2024) : 0;
+  o.revenue = o.sales + sum(y.lines.filter(l => l.sec === 'income' && /^svc/.test(l.key || '')).map(l => l.amt));
+  if (!o.revenue) o.revenue = o.sales || o.income;
+  return o;
+}
+
+/* ---------- minimal-input synthesis ---------- */
+function splitFA(total, ind) {
+  total = R(total); if (!total) return [];
+  let acc = 0; const mix = ind.fa || [[0, 1]];
+  return mix.map(([bi, sh], i) => { const v = i === mix.length - 1 ? total - acc : Math.round(total * sh / 100) * 100; acc += v; return { name: DEP_BLOCKS[bi][0], rate: DEP_BLOCKS[bi][1], open: v, add1: 0, add2: 0, del: 0 }; }).filter(b => b.open);
+}
+function indHeads(ind, s) {
+  if (s.priorHeads && s.priorHeads.length) return s.priorHeads.map(h => ({ key: h.key || 'p_' + slug(h.label), label: h.label, w: Math.max(1, +h.amt || 1), src: 'prior' }));
+  const heads = BASE_EXP.map(([label, w, key]) => ({ key: key || 'x_' + slug(label), label, w: key && ind.w[key] != null ? ind.w[key] : w, src: 'industry' }));
+  (ind.ex || []).forEach(([label, w, key]) => heads.splice(1 + heads.filter(h => h.nat).length, 0, { key: key || 'x_' + slug(label), label, w, src: 'industry', nat: 1 }));
+  return heads;
+}
+function synth(c) {
+  const s = c.synth, a = s.a, ov = s.ov || {}, so = s.srcOv || {}, ind = getInd(c), nat = natureOf(c), IE = nat === 'S' || nat === 'A', st = statusOf(c);
+  const J = (k, lo, hi) => lo + (hi - lo) * h01((c.name || '') + '|' + k);
+  const lines = [];
+  const put = (key, sec, label, amt, src, ex) => { const lock = key in ov, v = lock ? +ov[key] : R(amt); lines.push(Object.assign({ id: key, key, sec, label, amt: v, src: lock ? (so[key] || src) : src, lock }, ex || {})); return v; };
+  const rev = +a.sales || 0, svc = IE ? 0 : +a.service || 0, tot = rev + svc;
+  if (IE) put('svc', 'income', ind.rec || K.svc[1], rev, so.sales || 'anchor', { anchor: 'sales' }); else put('sales', 'sales', 'Sales', rev, so.sales || 'anchor', { anchor: 'sales' });
+  if (svc) put('svc2', 'income', K.svc2[1], svc, 'anchor', { anchor: 'service' });
+  const isNew = !!(c.proj && c.proj.bizMode === 'new');
+  const fa = s.fa && s.fa.length ? clone(s.fa) : splitFA(a.fixedAssets, ind).map(b => isNew ? Object.assign(b, { add1: b.open, open: 0 }) : b), far = faCalc(fa);
+  let fixed = 0; const sl = schemeLines(c, 0); sl.lines.forEach(l => lines.push(l)); fixed += sl.fee; const commit = (key, label, amt, src) => { const v = put(key, 'indirect', label, amt, src); fixed += v; return v; };
+  let loanAmt = 0;
+  c.loans.filter(l => (+l.fromYear || 0) === 0).forEach(l => {
+    const y = loanSched(l, 1).Y[0]; loanAmt += +l.amount || 0;
+    if (y.close > 0) lines.push({ id: 'loan:' + l.id, key: 'loan:' + l.id, sec: 'secured', label: l.name, amt: y.close, src: 'anchor', lk: l.kind, auto: 1 });
+    if (y.int > 0) { lines.push({ id: 'int:' + l.id, key: 'int:' + l.id, sec: 'indirect', label: 'Interest on ' + l.name, amt: y.int, src: 'linked', lk: l.kind, auto: 1 }); fixed += y.int; }
+  });
+  if (loanAmt || 'bankCh' in ov) commit('bankCh', 'Bank Charges', 1450 + loanAmt * 0.0011 * J('bc', .8, 1.3), 'linked');
+  if (+a.rentAdv) { put('rentAdv', 'loansAdv', K.rentAdv[1], a.rentAdv, 'anchor', { anchor: 'rentAdv' }); commit('rent', 'Rent', a.rentAdv / (+a.depMonths || 10) * 12, 'linked'); }
+  else if ('rent' in ov) commit('rent', 'Rent', 0, 'manual');
+  let incOther = 0; const fdRate = (+c.assum.fdRate || 7) / 100;
+  if (+a.fd) { put('fd', 'invest', K.fd[1], a.fd, 'anchor', { anchor: 'fd' }); incOther += put('fdInt', 'income', K.fdInt[1], a.fd * fdRate, 'linked'); }
+  else if ('fdInt' in ov) { incOther += put('fdInt', 'income', K.fdInt[1], 0, 'doc'); put('fd', 'invest', 'Fixed Deposits with Bank (derived from interest)', ov.fdInt / fdRate, 'linked'); }
+  if ('sbInt' in ov) incOther += put('sbInt', 'income', K.sbInt[1], 0, 'doc');
+  const veh = sum(far.rows.filter(b => /vehicle|car\b|lorry|truck/i.test(b.name)).map(b => b.gross)), mach = sum(far.rows.filter(b => /plant|machin/i.test(b.name)).map(b => b.gross));
+  if (veh > 0 && ind.id !== 'transport') { commit('fuel', K.fuel[1], veh * J('fuel', .07, .11), 'linked'); commit('vehIns', 'Vehicle Insurance', veh * J('vi', .018, .026), 'linked'); }
+  if (mach > 0 && nat !== 'T' && !(ind.ex || []).some(e => /machin/i.test(e[0]))) commit('machRep', 'Machinery Repairs & Maintenance', mach * J('mr', .022, .038), 'linked');
+  if (tot >= 4000000 || 'acc' in ov) commit('acc', K.acc[1], Math.round((15000 + tot * 0.0007 * J('acc', .7, 1.2)) / 500) * 500, 'linked');
+  let auditFee = 0; if (tot >= 10000000 || a.audit || 'audit' in ov) auditFee = commit('audit', K.audit[1], Math.round((20000 + tot * 0.0005) * J('aud', .9, 1.15) / 500) * 500, 'linked');
+  ['gstFee', 'itcWO', 'procFee', 'intLoan', 'intOD'].forEach(k => { if (k in ov) commit(k, K[k][1], 0, 'doc'); });
+  let GP = 0, purch = 0;
+  if (!IE) {
+    const gp = (blank(a.gp) ? ind.gp : +a.gp) / 100, cogs = rev - R(rev * gp); let dirTot = 0;
+    (ind.dir || []).forEach(([l, p], i) => { dirTot += put('d' + i, 'direct', l, rev * p / 100 * J('d' + i, .9, 1.1), 'industry'); });
+    const close = put('closeStock', 'closeStock', K.closeStock[1], cogs * ind.sd / 365 * J('cs', .93, 1.07), 'industry');
+    const open = isNew ? 0 : put('openStock', 'openStock', K.openStock[1], close * J('os', .84, .95), 'industry');
+    purch = put('purch', 'purchases', nat === 'M' ? 'Purchases — Raw Materials' : 'Purchases', Math.max(0, cogs - dirTot - open + close), 'plug');
+    GP = rev + close - open - purch - dirTot;
+  }
+  const npPct = (blank(a.np) ? ind.np : +a.np) / 100, npT = R(tot * npPct) + incOther;
+  const budget = (IE ? rev : GP) + svc + incOther - npT - fixed - far.dep;
+  const heads = indHeads(ind, s), extraOther = [];
+  Object.keys(ov).forEach(k => { if (K[k] && K[k][0] === 'indirect' && !lines.some(l => l.key === k) && !heads.some(h => h.key === k)) heads.push({ key: k, label: K[k][1], w: 0, src: so[k] || 'manual', fixv: 1 }); });
+  (s.extra || []).forEach(e => { if (e.sec === 'indirect') heads.push({ key: e.id, label: e.label, w: 0, fix: +e.amt || 0, src: e.src || 'manual', extra: 1 }); else extraOther.push(e); });
+  const isLocked = h => h.key in ov || h.fix != null;
+  const lockedSum = sum(heads.filter(isLocked).map(h => h.key in ov ? ov[h.key] : h.fix));
+  let rest = budget - lockedSum, squeezed = false; const floor = R(tot * 0.012);
+  if (rest < floor) { rest = floor; squeezed = true; }
+  const free = heads.filter(h => !isLocked(h) && h.w > 0), raw = free.map(h => h.w * J(h.key, .86, 1.14)), rs = raw.reduce((x, v) => x + v, 0) || 1; let acc = 0;
+  free.forEach((h, i) => { h.v = i === free.length - 1 ? rest - acc : R(rest * raw[i] / rs); acc += h.v; });
+  heads.forEach(h => put(h.key, 'indirect', h.label, h.fix != null ? h.fix : (h.v || 0), h.src, h.extra ? { extra: 1, lock: true } : null));
+  extraOther.forEach(e => lines.push({ id: e.id, key: e.id, sec: e.sec, label: e.label, amt: +e.amt || 0, src: e.src || 'manual', lock: true, extra: 1 }));
+  const rank = l => l.sec !== 'indirect' ? 0 : /^int:/.test(l.key) ? 3 : l.src === 'linked' ? 2 : 1;
+  lines.sort((x, y) => rank(x) - rank(y));
+  // balance sheet
+  put('debtors', 'debtors', nat === 'A' ? 'Subscriptions / Maintenance Receivable' : K.debtors[1], tot * ind.dd / 365 * J('db', .9, 1.1), 'industry');
+  if (!IE) put('creditors', 'curLiab', K.creditors[1], purch * ind.cd / 365 * J('cr', .9, 1.1), 'industry');
+  if (auditFee) put('auditPay', 'curLiab', K.auditPay[1], auditFee, 'linked');
+  const sal = lines.find(l => l.key === 'sal'), el = lines.find(l => l.key === 'elec');
+  put('expPay', 'curLiab', K.expPay[1], ((sal ? sal.amt : 0) + (el ? el.amt : 0)) / 12 * J('ep', .7, 1.05), 'industry');
+  if (tot >= 4000000 && nat !== 'A') put('gstPay', 'curLiab', K.gstPay[1], (IE ? tot * 0.18 : Math.max(0, GP) * 0.12) / 12 * J('gst', .5, .9), 'industry');
+  ['ecl', 'ecrl', 'itcUn', 'tds', 'staffAdv', 'tdsPay', 'taxProv'].forEach(k => { if (k in ov) put(k, K[k][0], K[k][1], 0, so[k] || 'doc'); });
+  put('cash', 'cash', K.cash[1], 6500 + tot * 0.0035 * J('cash', .7, 1.3), 'industry');
+  const bankLock = 'bank' in ov, capLock = 'capOpen' in ov;
+  const bankLine = { id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: bankLock ? +ov.bank : R(tot * 0.011 * J('bank', .7, 1.4) + 12000), src: bankLock ? (so.bank || 'manual') : 'plug', lock: bankLock };
+  lines.push(bankLine);
+  const y = { label: c.fy, kind: c.baseKind || 'Estimated', idx: 0, lines, fa, cap: { open: 0, add: +a.capAdd || 0, draw: 0 }, partners: [], squeezed, synth: 1 };
+  const r = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), np = r.npBefore; let add = +a.capAdd || 0;
+  const dp = (blank(a.drawPct) ? 55 : +a.drawPct) / 100, otherLiab = r.secured + r.unsecured + r.curLiab;
+  let draw = nat === 'A' ? 0 : 'draw' in ov ? +ov.draw : Math.round(Math.max(0, np) * dp * J('draw', .92, 1.08) / 100) * 100;
+  let openCap;
+  if (isNew && !capLock) { openCap = 0; add = r2(r.assets - otherLiab - np + draw); y.cap.add = add; }
+  else if (!capLock) openCap = r2(r.assets - otherLiab - np - add + draw);
+  else { openCap = +ov.capOpen; if (!bankLock) bankLine.amt = r2(openCap + np + add - draw + otherLiab - (r.assets - bankLine.amt)); else draw = r2(openCap + np + add - (r.assets - otherLiab)); }
+  y.capPlug = capLock ? (bankLock ? 'draw' : 'bank') : isNew ? 'capAdd' : 'capOpen';
+  if (st === 'partnership') {
+    const ps = (s.partners && s.partners.length ? s.partners : [{ name: 'Partner A', ratio: 50 }, { name: 'Partner B', ratio: 50 }]), tr = ps.reduce((x, p) => x + (+p.ratio || 0), 0) || 1; let ao = 0, ad = 0, aa = 0;
+    y.partners = ps.map((p, i) => {
+      const sh = (+p.ratio || 0) / tr, last = i === ps.length - 1, capI = last ? r2(openCap - ao) : R(openCap * sh), drI = last ? r2(draw - ad) : R(draw * sh), adI = last ? r2(add - aa) : R(add * sh); ao += capI; ad += drI; aa += adI;
+      const fixedC = blank(p.fixed) ? Math.max(0, Math.round(capI * 0.6 / 1000) * 1000) : +p.fixed;
+      return { name: p.name, ratio: +p.ratio || 0, fixed: fixedC, curOpen: r2(capI - fixedC), add: adI, draw: drI, intRate: blank(p.intRate) ? 12 : +p.intRate, rem: blank(p.rem) ? null : +p.rem, working: p.working !== false };
+    });
+    if (y.partners.every(p => p.rem == null)) {
+      const allow = sum(y.partners.map(p => R(p.fixed * Math.min(p.intRate, 12) / 100))), maxR = rem40b(np - allow, parseInt(c.fy, 10) >= 2024);
+      const totR = Math.max(0, Math.floor(Math.min(maxR, (np - allow) * 0.45) / 1000) * 1000), w = y.partners.filter(p => p.working), n = w.length || 1;
+      y.partners.forEach(p => { p.rem = p.working ? Math.floor(totR / n / 100) * 100 : 0; });
+    } else y.partners.forEach(p => { p.rem = p.rem || 0; });
+  } else y.cap = { open: openCap, add, draw };
+  return y;
+}
+
+/* ---------- year resolution and projections ---------- */
+function resolveBase(c, sch) {
+  const b = clone(c.base); b.idx = 0; b.kind = c.baseKind || 'Actual'; b.label = c.fy;
+  // custom heads added on top of tallied books: the other leg goes through the bank (or cash) so the Balance Sheet stays tallied
+  const adj = sum(b.lines.filter(l => l.cust).map(l => l.sec === 'sales' || l.sec === 'income' ? l.amt : l.sec === 'direct' || l.sec === 'indirect' ? -l.amt : 0));
+  if (adj) { const t = b.lines.find(l => l.sec === 'bank') || b.lines.find(l => l.sec === 'cash'); if (t) { t.amt = r2(t.amt + adj); t.adj = adj; } else b.lines.push({ id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: adj, src: 'plug', adj }); }
+  sch.forEach(({ l, s }) => { if ((+l.fromYear || 0) !== 0) return; const y = s.Y[0];
+    if (y.close > 0) b.lines.push({ id: 'loan:' + l.id, key: 'loan:' + l.id, sec: 'secured', label: l.name, amt: y.close, src: 'linked', lk: l.kind, auto: 1 });
+    if (y.int > 0) b.lines.push({ id: 'int:' + l.id, key: 'int:' + l.id, sec: 'indirect', label: 'Interest on ' + l.name, amt: y.int, src: 'linked', lk: l.kind, auto: 1 }); });
+  schemeLines(c, 0, sch).lines.forEach(l => b.lines.push(l));
+  return b;
+}
+function distribute(total, prevLines, u, mk) { const R = x => Math.round(x / u) * u;
+  const ps = sum(prevLines.map(l => l.amt)); let acc = 0;
+  if (!prevLines.length || ps <= 0) return total ? [mk(null, total)] : [];
+  return prevLines.map((l, i) => { const v = i === prevLines.length - 1 ? total - acc : R(total * l.amt / ps); acc += v; return mk(l, v); });
+}
+/* seeded, reproducible variation: same client + seed + year + head => same figure every time */
+function seedRand(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } let a = h >>> 0;
+  return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function projectYear(c, prev, k, sch, tw, frac) {
+  const A = c.assum, pr = prev.r, st = statusOf(c), nat = natureOf(c);
+  const isProv = !!A.prov && k === 1, u = [1, 10, 100, 1000].indexOf(+A.round) >= 0 ? +A.round : 10, rn = x => Math.round((+x || 0) / u) * u, fr = frac || 1;
+  const jOn = A.jitter !== false, jit = (id, amp) => jOn ? (seedRand((c.id || '') + '|' + (A.seed || 0) + '|' + k + '|' + id)() * 2 - 1) * amp : 0;
+  let g = (A.growth && !blank(A.growth[k - 1]) ? +A.growth[k - 1] : +A.g || 0) / 100; const t1 = k === 1;
+  if (isProv && (!A.growth || blank(A.growth[0]))) g = Math.max(-0.08, Math.min(0.08, g)); // provisional year stays close to the last actuals
+  const hasTr = pr.purchases > 0 || pr.closeStock > 0 || pr.openStock > 0;
+  const sf = (1 + g) * (t1 && tw.sales ? tw.sales : 1), ef = (t1 && tw.exp ? tw.exp : 1) * (t1 && tw.dc && !hasTr ? tw.dc : 1), xg = (+A.expG || 0) / 100, eg = (1 + xg) * ef;
+  const amp = isProv ? 0.3 : 0.55, eJ = l => l.fix || l.lock ? eg : (1 + (isProv ? Math.max(-0.08, Math.min(0.08, xg * (1 + jit(l.id, amp)))) : xg * (1 + jit(l.id, amp)))) * ef, sJ = l => sf * (1 + jit(l.id, 0.012));
+  const y = { label: fyLabel(c.fy, k), kind: A.prov && k === 1 ? 'Provisional' : 'Projected', idx: k, lines: [], fa: [], cap: {}, partners: [] };
+  const linked = new Set(c.loans.filter(l => l.link && k >= (+l.fromYear || 0)).map(l => l.link));
+  const cp = (l, amt, flow) => y.lines.push(Object.assign({}, l, { amt: rn(amt * (flow ? fr : 1)), src: 'proj', lock: false, fix: !!(l.fix || l.lock) }));
+  const pPur = [], pDeb = [], pCred = [], pBank = [], cust = [];
+  for (const l of prev.lines) {
+    if (l.auto || linked.has(l.id)) continue;
+    if (l.rule && (l.rule !== 'infl' || l.cust) && /^(sales|direct|indirect|income)$/.test(l.sec)) { cust.push(l); continue; } // custom projection rule on this head
+    switch (l.sec) {
+      case 'sales': cp(l, l.amt * (prev.lines.filter(x => x.sec === 'sales').length > 1 ? sJ(l) : sf), 1); break;
+      case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') ? l.amt : l.amt * sJ(l), 1); break;
+      case 'direct': cp(l, l.amt * sJ(l), 1); break;
+      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : l.amt * eJ(l), 1); break;
+      case 'purchases': pPur.push(l); break;
+      case 'openStock': case 'closeStock': break;
+      case 'debtors': pDeb.push(l); break;
+      case 'curLiab': if (l.key === 'creditors') pCred.push(l); else cp(l, l.amt); break;
+      case 'secured': if (l.key !== 'odAuto') cp(l, l.amt); break;
+      case 'cash': cp(l, l.amt * (1 + g * (1 + jit(l.id, 0.4)))); break;
+      case 'bank': pBank.push(l); break;
+      default: cp(l, l.amt);
+    }
+  }
+  if (cust.length) { const sN = sum(y.lines.filter(l => l.sec === 'sales').map(l => l.amt)), sP = sum(prev.lines.filter(l => l.sec === 'sales' && cust.indexOf(l) < 0).map(l => l.amt)), ratio = sP > 0 && sN > 0 ? sN / fr / sP : sf;
+    cust.forEach(l => { if (l.rule === 'once') return; cp(l, l.rule === 'fixed' ? l.amt : l.rule === 'sales' ? l.amt * ratio : l.rule === 'pct' ? l.amt * (1 + (+l.rp || 0) / 100) : l.amt * eJ(l), 1); }); }
+  const S = s => sum(y.lines.filter(l => l.sec === s).map(l => l.amt)), sales = S('sales'), dir = S('direct');
+  let pur = 0;
+  if (hasTr) {
+    const pc = pr.openStock + pr.purchases + pr.direct - pr.closeStock, pgp = pr.sales ? 1 - pc / pr.sales : 0;
+    const step = isProv ? 0 : (blank(A.gpStep) ? 0.1 : +A.gpStep) / 100 * (1 + jit('gp', 0.4));
+    const gp = (blank(A.gp) ? pgp + step : +A.gp / 100 + step * (k - (A.prov ? 2 : 1))) + (tw.gp || 0) / 100, cogs = sales * (1 - gp) * (t1 && tw.dc ? tw.dc : 1);
+    const sd = blank(A.stockDays) ? (pc > 0 ? pr.closeStock / pc * 365 : 0) : +A.stockDays;
+    let close = rn(cogs / fr * sd / 365); const open = pr.closeStock; pur = rn(cogs - dir - open + close);
+    if (pur < 0) { close -= pur; pur = 0; }
+    y.lines.push({ id: 'openStock', key: 'openStock', sec: 'openStock', label: K.openStock[1], amt: open, src: 'proj' });
+    y.lines.push({ id: 'closeStock', key: 'closeStock', sec: 'closeStock', label: K.closeStock[1], amt: close, src: 'proj' });
+    distribute(pur, pPur, u, (l, v) => l ? Object.assign({}, l, { amt: v, src: 'proj', lock: false }) : { id: 'purch', key: 'purch', sec: 'purchases', label: 'Purchases', amt: v, src: 'proj' }).forEach(l => y.lines.push(l));
+  }
+  const revPrev = pr.revenue, revNew = sales + sum(y.lines.filter(l => l.sec === 'income' && /^svc/.test(l.key || '')).map(l => l.amt)) || sales || S('income');
+  const dd = blank(A.debtorDays) ? (revPrev ? pr.debtors / revPrev * 365 : 0) : +A.debtorDays;
+  distribute(rn(revNew / fr * dd / 365), pDeb, u, (l, v) => l ? Object.assign({}, l, { amt: v, src: 'proj', lock: false }) : { id: 'debtors', key: 'debtors', sec: 'debtors', label: K.debtors[1], amt: v, src: 'proj' }).forEach(l => y.lines.push(l));
+  const cd = blank(A.creditorDays) ? (pr.purchases ? pr.creditors / pr.purchases * 365 : 0) : +A.creditorDays;
+  distribute(rn(pur / fr * cd / 365), pCred, u, (l, v) => l ? Object.assign({}, l, { amt: v, src: 'proj', lock: false }) : { id: 'creditors', key: 'creditors', sec: 'curLiab', label: K.creditors[1], amt: v, src: 'proj' }).forEach(l => y.lines.push(l));
+  y.fa = pr.fa.rows.map(b => ({ name: b.name, rate: b.rate, open: b.close, add1: 0, add2: 0, del: 0 }));
+  if (fr < 1) { y.months = Math.round(fr * 12); const d0 = faCalc(y.fa).rows; y.fa.forEach((b, i) => { b.manualDep = R(d0[i].dep * fr); }); }
+  const capex = A.capex && +A.capex[k - 1] || 0;
+  if (capex) { const b = y.fa.find(b => /plant|machin/i.test(b.name)) || y.fa.find(b => b.rate > 0); if (b) b.add1 += capex; else y.fa.push({ name: DEP_BLOCKS[0][0], rate: 15, open: 0, add1: capex, add2: 0, del: 0 }); }
+  sch.forEach(({ l, s }) => { if (k < (+l.fromYear || 0)) return; const yy = s.Y[k]; if (!yy) return;
+    const cl = fr < 1 ? R(yy.close + yy.prin * (1 - fr) - yy.disb * 0) : yy.close, it = R(yy.int * fr);
+    if (cl > 0) y.lines.push({ id: 'loan:' + l.id, key: 'loan:' + l.id, sec: 'secured', label: l.name, amt: cl, src: 'proj', lk: l.kind, auto: 1 });
+    if (it > 0) y.lines.push({ id: 'int:' + l.id, key: 'int:' + l.id, sec: 'indirect', label: 'Interest on ' + l.name, amt: it, src: 'proj', lk: l.kind, auto: 1 }); });
+  const sl = schemeLines(c, k, sch); sl.lines.forEach(l => y.lines.push(l));
+  const fdPrev = sum(prev.lines.filter(l => l.key === 'fdAuto').map(l => l.amt)); if (fdPrev > 0) y.lines.push({ id: 'fdAutoInt', key: 'fdAutoInt', sec: 'income', label: 'Interest on Term Deposits', amt: rn(fdPrev * (+A.fdRate || 0) / 100 * fr), src: 'proj', auto: 1 });
+  pBank.forEach((l, i) => y.lines.push(Object.assign({}, l, { amt: i ? l.amt : 0, src: i ? 'proj' : 'plug', lock: false })));
+  if (!pBank.length) y.lines.push({ id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: 0, src: 'plug' });
+  const bankLine = y.lines.find(l => l.sec === 'bank');
+  // capital / partners
+  const earn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
+  const dpBase = Math.min(0.5, Math.max(0.25, earn > 0 ? pr.draw / earn : 0.4)) + jit('draw', 0.03), dp = nat === 'A' ? 0 : blank(A.drawPct) ? dpBase : +A.drawPct / 100;
+  if (st === 'partnership' && pr.partners.length) {
+    const trr = sum(pr.partners.map(p => p.ratio)) || 1;
+    y.partners = pr.partners.map(p => ({ name: p.name, ratio: p.ratio, fixed: p.fixed, curOpen: p.curClose, add: R(sl.capAdd * p.ratio / trr), draw: 0, intRate: blank(p.intRate) ? p.intRate : p.intRate * fr, rem: rn(p.rem * fr), working: p.working }));
+    const r0 = compute(y, c);
+    if (A.remMax) { const t = sum(y.partners.map(p => p.rem)) || 1, mx = Math.floor(r0.maxRem / 1000) * 1000; y.partners.forEach(p => { p.rem = Math.floor(mx * p.rem / t / 100) * 100; }); }
+    const r1 = compute(y, c); y.partners.forEach((p, i) => { p.draw = rn(Math.max(0, r1.partners[i].int + r1.partners[i].rem + r1.partners[i].share) * dp); });
+  } else { y.cap = { open: pr.capClose, add: sl.capAdd, draw: 0 }; const r1 = compute(y, c); y.cap.draw = rn(Math.max(0, r1.np) * dp); }
+  const r = compute(y, c), gap = r2(r.liab - r.assets);
+  if (gap >= 0) { const capB = Math.max(50000, r.revenue / fr * 0.05), ex = A.sweep === false ? 0 : Math.floor((gap - capB) / 10000) * 10000; // surplus cash beyond about 5% of turnover is parked in term deposits
+    if (ex >= 50000) { const f = y.lines.find(l => l.key === 'fdAuto'); if (f) f.amt += ex; else y.lines.push({ id: 'fdAuto', key: 'fdAuto', sec: 'invest', label: 'Term Deposits with Bank', amt: ex, src: 'proj' }); bankLine.amt = r2(gap - ex); } else bankLine.amt = gap; } else y.lines.push({ id: 'odAuto', key: 'odAuto', sec: 'secured', label: 'Bank OD / CC (projected requirement)', amt: -gap, src: 'plug', lk: 'OD' });
+  y.r = compute(y, c);
+  return y;
+}
+function buildYears(c, tw) {
+  tw = tw || {}; const A = c.assum, n = Math.min(10, Math.max(0, +A.years || 0)) + (A.prov ? 1 : 0);
+  const sch = c.loans.map(l => ({ l, s: loanSched(Object.assign({}, l, { rate: (+l.rate || 0) + (tw.rate || 0) }), n + 2) }));
+  const b = c.mode === 'synth' ? synth(c) : resolveBase(c, sch);
+  if (c.mode === 'synth') (c.synth.extra || []).forEach(e => { const l = b.lines.find(x => x.key === e.id); if (l) { l.rule = e.rule; l.rp = e.rp; l.nonop = e.nonop; l.cust = 1; l.src = 'custom'; } });
+  b.r = compute(b, c); const Y = [b];
+  for (let k = 1; k <= n; k++) Y.push(projectYear(c, Y[k - 1], k, sch, tw));
+  const pm = +A.provMonths || 12; let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
+  return { Y, sch, n, part };
+}
+
+/* ---------- aggregates for CMA / DSCR / ratios ---------- */
+function agg(B, i) {
+  const y = B.Y[i], r = y.r, L = y.lines, f = (p) => sum(L.filter(p).map(l => l.amt));
+  const isTL = l => l.lk ? l.lk === 'TL' : !ODRE.test(l.label);
+  const a = { label: y.label, kind: y.kind, sales: r.sales, revenue: r.revenue, income: r.income, openStock: r.openStock, purchases: r.purchases, direct: r.direct, closeStock: r.closeStock, gp: r.gp, dep: r.dep, np: r.np, npBefore: r.npBefore,
+    partnerPay: r.totInt + r.totRem, capital: r.capitalTotal, unsecured: r.unsecured, creditors: r.creditors, otherCL: r2(r.curLiab - r.creditors), fa: r.fa.net, invest: r.invest, loansAdv: r.loansAdv, debtors: r.debtors, stock: r.closeStock, cash: r.cash, bank: r.bank, draw: r.draw, capAdd: r.capAdd, liab: r.liab, assets: r.assets };
+  const fdCA = f(l => l.key === 'fdAuto'); a.bank = r2(a.bank + fdCA); a.invest = r2(a.invest - fdCA); // surplus term deposits with banks rank as current assets
+  a.intTL = f(l => l.sec === 'indirect' && (l.lk === 'TL' || l.key === 'intLoan'));
+  a.intOD = f(l => l.sec === 'indirect' && (l.lk === 'OD' || l.key === 'intOD'));
+  a.tl = f(l => l.sec === 'secured' && isTL(l)); a.od = r2(r.secured - a.tl);
+  a.indEx = r2(r.indirect - a.intTL - a.intOD);
+  a.svc = r2(r.revenue - r.sales); a.otherInc = r2(r.income - a.svc);
+  a.nonOpInc = f(l => l.sec === 'income' && l.nonop); a.nonOpExp = f(l => l.sec === 'indirect' && l.nonop); a.nonOp = r2(a.nonOpInc - a.nonOpExp); a.indEx = r2(a.indEx - a.nonOpExp); a.otherInc = r2(a.otherInc - a.nonOpInc); // kept out of operating profit and DSCR
+  a.cogs = r2(r.openStock + r.purchases + r.direct - r.closeStock);
+  a.tlPrin = 0; a.tlDisb = 0; a.cmNext = 0;
+  B.sch.forEach(({ l, s }) => { if (l.kind === 'OD' || i < (+l.fromYear || 0)) return; const yy = s.Y[i], nx = s.Y[i + 1]; if (yy) { a.tlPrin += yy.prin; a.tlDisb += yy.disb; } if (nx) a.cmNext += nx.prin; });
+  a.cmNext = Math.min(a.cmNext, a.tl);
+  a.ca = r2(a.debtors + a.stock + a.cash + a.bank); a.cl = r2(a.creditors + a.otherCL + a.od);
+  a.pbdit = r2(a.np + a.dep + a.intTL + a.intOD);
+  a.service = r2(a.tlPrin + a.intTL); a.accr = r2(a.np - a.nonOp + a.dep + a.intTL);
+  a.dscr = a.service > 0 ? a.accr / a.service : null;
+  a.varCost = a.cogs; a.fixCost = r2(r.indirect - a.nonOpExp + r.dep + a.partnerPay);
+  const contrib = a.revenue - a.varCost; a.bep = contrib > 0 ? a.fixCost / contrib * a.revenue : null; a.cashBep = contrib > 0 ? (a.fixCost - a.dep) / contrib * a.revenue : null;
+  return a;
+}
+function dscrSet(B) {
+  const all = B.Y.map((y, i) => agg(B, i)), rows = all.filter((a, i) => a.service > 0 && (i > 0 || B.Y[0].synth || B.sch.some(x => (+x.l.fromYear || 0) === 0 && x.l.kind !== 'OD')));
+  const tA = sum(rows.map(a => a.accr)), tB = sum(rows.map(a => a.service));
+  return { rows, min: rows.length ? Math.min(...rows.map(a => a.dscr)) : null, avg: tB ? tA / tB : null };
+}
+function irr(cf) { let lo = -0.95, hi = 5; const f = r => cf.reduce((s, v, t) => s + v / Math.pow(1 + r, t), 0); if (f(lo) * f(hi) > 0) return null; for (let i = 0; i < 90; i++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; } return (lo + hi) / 2; }
+const npv = (rate, cf) => cf.reduce((s, v, t) => s + v / Math.pow(1 + rate, t), 0);
+
+/* ---------- cross-statement audit ---------- */
+function audit(c, B) {
+  const out = [], add = (sev, t, d) => out.push({ sev, t, d }), y = B.Y[0], r = y.r, L = y.lines, has = k => sum(L.filter(l => l.key === k).map(l => l.amt)), st = statusOf(c), ind = getInd(c), nat = natureOf(c);
+  B.Y.forEach(yy => { if (Math.abs(yy.r.diff) >= 0.01) add('err', 'Balance Sheet does not tally — ' + yy.label, 'Liabilities ' + inr(yy.r.liab, 1) + ' vs Assets ' + inr(yy.r.assets, 1) + '; difference ' + inr(yy.r.diff, 1) + '.'); });
+  if (B.Y.every(yy => Math.abs(yy.r.diff) < 0.01)) add('ok', 'Balance Sheet tallies in all ' + B.Y.length + ' year(s)', 'Liabilities equal Assets to the rupee from ' + B.Y[0].label + ' to ' + B.Y[B.Y.length - 1].label + '.');
+  B.Y.forEach(yy => { if (yy.r.cash < 0) add('err', 'Negative cash in hand — ' + yy.label, 'Cash ' + inr(yy.r.cash) + '. Check unrecorded receipts or drawings.');
+    yy.lines.filter(l => l.sec === 'bank' && l.amt < 0).forEach(l => add('warn', 'Bank balance is negative — ' + yy.label, l.label + ' ' + inr(l.amt) + '. A credit balance is an overdraft: show under Secured Loans.'));
+    if (yy.r.capitalTotal < 0) add('err', 'Negative capital — ' + yy.label, 'Closing capital ' + inr(yy.r.capitalTotal) + '. Review drawings or losses.'); });
+  if (r.capOpen < 0) add('warn', 'Opening capital is negative', 'Derived opening capital ' + inr(r.capOpen) + '. Lock a realistic opening capital or correct the asset/liability anchors.');
+  const fdI = has('fdInt'), fd = has('fd'), sbI = has('sbInt'), ra = has('rentAdv'), rent = has('rent');
+  if (fdI > 0 && !fd) add('warn', 'FD interest without a Fixed Deposit asset', 'Interest on FD ' + inr(fdI) + ' is in income but no Fixed Deposit appears under Investments.');
+  if (fd > 0 && !fdI) add('warn', 'Fixed Deposit without FD interest', 'FD of ' + inr(fd) + ' on the Balance Sheet but no interest income is recognised (accrued interest missing?).');
+  if (fd > 0 && fdI > 0 && (fdI / fd > 0.11 || fdI / fd < 0.025)) add('info', 'FD interest yield looks unusual', 'Interest ' + inr(fdI) + ' on FD ' + inr(fd) + ' = ' + (fdI / fd * 100).toFixed(1) + '%. Check part-year deposits or accrual.');
+  if (sbI > 0 && !r.bank && !L.some(l => l.sec === 'bank')) add('warn', 'Savings interest without a bank account', 'SB interest ' + inr(sbI) + ' is in income but no bank balance is on the Balance Sheet.');
+  if (ra > 0 && !rent) add('warn', 'Rental advance without rent expense', 'Rental advance ' + inr(ra) + ' is an asset but no Rent is charged in the year.');
+  if (rent > 0 && !ra) add('info', 'Rent paid without a rental advance', 'Rent ' + inr(rent) + ' is charged; confirm whether a shop deposit / advance exists.');
+  if (ra > 0 && rent > 0) { const m = ra / (rent / 12); if (m < 2 || m > 18) add('info', 'Rental advance to rent ratio', 'Advance equals ' + m.toFixed(1) + ' months of rent; typical range is 3 to 12 months.'); }
+  const a0 = agg(B, 0);
+  if (a0.intTL + a0.intOD > 0 && !r.secured && !r.unsecured) add('warn', 'Loan interest without a loan liability', 'Interest ' + inr(a0.intTL + a0.intOD) + ' is charged but no loan appears on the Balance Sheet.');
+  if (r.secured > 0 && a0.intTL + a0.intOD === 0) add('warn', 'Secured loan without interest', 'Secured loans ' + inr(r.secured) + ' but no loan/OD interest in the Profit & Loss side. Split EMIs into principal and interest.');
+  if (has('procFee') > 0 && !r.secured) add('info', 'Processing fee without a loan', 'Loan processing charges are booked but no loan liability exists.');
+  const depB = has('depBooks');
+  if (depB > 0) add('err', 'Depreciation counted twice', 'A depreciation expense ledger of ' + inr(depB) + ' exists in addition to the WDV schedule charge of ' + inr(r.dep) + '. Remove one.');
+  r.fa.rows.filter(b => b.rate > 0 && b.gross > 0 && !b.dep).forEach(b => add('warn', 'No depreciation on ' + b.name, 'Block value ' + inr(b.gross) + ' at ' + b.rate + '% shows nil depreciation.'));
+  if (y.depNote) add('info', 'Depreciation taken from the schedule', y.depNote);
+  for (let i = 1; i < B.Y.length; i++) if (Math.abs(B.Y[i].r.openStock - B.Y[i - 1].r.closeStock) >= 1) add('err', 'Opening stock ≠ previous closing stock — ' + B.Y[i].label, inr(B.Y[i].r.openStock) + ' vs ' + inr(B.Y[i - 1].r.closeStock) + '.');
+  if (c.prior && !blank(c.prior.closeStock) && Math.abs(c.prior.closeStock - r.openStock) >= 1) add('warn', 'Opening stock differs from last year\'s closing stock', 'Books ' + inr(r.openStock) + ' vs prior-year closing ' + inr(c.prior.closeStock) + '.');
+  if (c.prior && !blank(c.prior.capital) && Math.abs(c.prior.capital - r.capOpen) >= 1) add('warn', 'Opening capital differs from last Balance Sheet', 'Books ' + inr(r.capOpen) + ' vs prior-year closing capital ' + inr(c.prior.capital) + '.');
+  if (st === 'partnership') {
+    r.partners.filter(p => p.intRate > 12).forEach(p => add('warn', 'Interest on capital above 12% — ' + p.name, 'Rate ' + p.intRate + '%. The excess over 12% simple interest is beyond the Sec 40(b) limit.'));
+    if (r.totRem > r.maxRem) add('warn', 'Partners\' remuneration exceeds Sec 40(b) limit', 'Paid ' + inr(r.totRem) + ' against a maximum of ' + inr(r.maxRem) + ' on book profit of ' + inr(r.bookProfit) + '.');
+    else if (r.partners.length) add('ok', 'Partners\' remuneration within Sec 40(b) limit', 'Paid ' + inr(r.totRem) + '; maximum ' + inr(r.maxRem) + ' on book profit of ' + inr(r.bookProfit) + '.');
+    const tr = sum(r.partners.map(p => p.ratio)); if (r.partners.length && Math.abs(tr - 100) > 0.01) add('err', 'Profit sharing ratios do not total 100%', 'Total is ' + tr + '%.');
+  }
+  (c.docs || []).forEach(d => { const F = k => { const f = (d.fields || []).find(f => f.k === k); return f ? f.v : null; };
+    if (d.type === 'cashLedger' || d.type === 'creditLedger') { const key = d.type === 'cashLedger' ? 'ecl' : 'ecrl', v = num(F('closing')), to = F('to') || '';
+      if (to && !/^31\/03\//.test(to)) add('warn', d.name + ': period does not end on 31 March', 'Ledger period ends ' + to + '. The Balance Sheet needs the 31 March closing balance.');
+      if (Math.abs(v - has(key)) >= 1) add('warn', K[key][1] + ' differs from the portal', 'Portal closing ' + inr(v) + ' vs Balance Sheet ' + inr(has(key)) + ' (' + d.name + ').'); }
+    if (d.type === 'challan' && num(F('ignored')) > 0) add('info', d.name + ': unpaid challans ignored', F('ignored') + ' CPIN(s) with no deposit date were excluded; ' + F('count') + ' paid challan(s) total ' + inr(num(F('paid'))) + '.');
+    if (d.type === 'ais') { const t = num(F('tds')); if (t > 0 && Math.abs(t - has('tds')) >= 1) add('warn', 'TDS as per AIS not on the Balance Sheet', 'AIS TDS ' + inr(t) + ' vs TDS Receivable ' + inr(has('tds')) + '.');
+      const fi = num(F('fdInt')), si = num(F('sbInt')); if (fi > 0 && Math.abs(fi - fdI) >= 1) add('warn', 'FD interest differs from AIS', 'AIS ' + inr(fi) + ' vs books ' + inr(fdI) + '.'); if (si > 0 && Math.abs(si - sbI) >= 1) add('warn', 'SB interest differs from AIS', 'AIS ' + inr(si) + ' vs books ' + inr(sbI) + '.');
+      if (num(F('inactive')) > 0) add('info', d.name + ': inactive AIS rows ignored', F('inactive') + ' row(s) marked Inactive were excluded to avoid double counting.'); }
+    if (d.type === 'gstr3b') { const it = num(F('inelig')), lf = num(F('lateFee')) + num(F('interest')); if (it > 0 && !has('itcWO')) add('warn', 'Ineligible ITC not charged to P&L', d.name + ' shows ineligible ITC of ' + inr(it) + '.'); if (lf > 0 && !has('gstFee')) add('warn', 'GST late fee / interest not charged to P&L', d.name + ' shows ' + inr(lf) + '.'); } });
+  L.filter(l => /suspense/i.test(l.label) && Math.abs(l.amt) >= 1).forEach(l => add('err', 'Suspense balance on the Balance Sheet', l.label + ' ' + inr(l.amt) + '. Clear before finalisation.'));
+  L.filter(l => l.amt < 0 && l.sec !== 'bank').forEach(l => add('warn', 'Negative amount — ' + l.label, inr(l.amt) + ' under ' + SECS[l.sec] + '. A contra balance usually belongs on the other side.'));
+  if (!isIE(c) && r.sales > 0 && ind.gr[1]) { const gp = r.gp / r.sales * 100; if (gp < ind.gr[0] || gp > ind.gr[1]) add('warn', 'Gross profit outside the usual band', 'GP ' + gp.toFixed(1) + '% vs ' + ind.gr[0] + '–' + ind.gr[1] + '% typical for ' + ind.n + '.'); }
+  if (r.revenue > 0) { const np = r.npBefore / r.revenue * 100; if (np < 0) add('warn', 'Net loss for the year', 'Net result ' + inr(r.npBefore) + ' (' + np.toFixed(1) + '% of revenue).'); else if (ind.np && (np < ind.np * 0.4 || np > ind.np * 2.2)) add('info', 'Net profit ratio is unusual for the vertical', 'NP ' + np.toFixed(1) + '% vs about ' + ind.np + '% typical for ' + ind.n + '.'); }
+  if (y.squeezed) add('warn', 'Fixed commitments exceed the industry expense budget', 'Rent, interest and depreciation leave too little for operating heads at the target NP%; net profit has been allowed to fall. Lower the NP% or revisit the anchors.');
+  if (nat !== 'A' && r.np > 0 && r.draw > r.np) add('info', 'Drawings exceed the year\'s profit', 'Drawings ' + inr(r.draw) + ' vs profit ' + inr(r.np) + '; capital is being eroded.');
+  const ds = dscrSet(B); ds.rows.filter(a => a.dscr < 1.25).forEach(a => add('warn', 'DSCR below 1.25 — ' + a.label, 'DSCR ' + a.dscr.toFixed(2) + ' (accruals ' + inr(a.accr) + ' vs debt service ' + inr(a.service) + ').'));
+  if (ds.rows.length && ds.min >= 1.25) add('ok', 'DSCR at or above 1.25 in every year', 'Minimum ' + ds.min.toFixed(2) + ', average ' + ds.avg.toFixed(2) + ' across ' + ds.rows.length + ' year(s).');
+  B.Y.forEach(yy => { const od = yy.lines.find(l => l.key === 'odAuto'); if (od) add('warn', 'Projected cash shortfall — ' + yy.label, 'Funds fall short by ' + inr(od.amt) + '; shown as Bank OD requirement. Reduce drawings or arrange a working-capital limit.'); });
+  const unc = (c.bank || []).reduce((n, s) => n + s.txns.filter(t => t.cat === 'review').length, 0); if (unc) add('warn', unc + ' bank transaction(s) need review', 'Open Data Intake → Bank transactions and assign a head before posting.');
+  const o = { err: 0, warn: 1, info: 2, ok: 3 }; out.sort((a, b) => o[a.sev] - o[b.sev]);
+  return out;
+}
