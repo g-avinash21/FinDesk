@@ -34,7 +34,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '4 Dec 2026, 7:31 PM'; // shown in the footer; change when the app is updated
+const BUILD = '4 Dec 2026, 7:39 PM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -79,11 +79,11 @@ function refresh() {
   const FT = [['stmt', 'Statements'], ['books', 'Books'], ['rand', 'Randomizer'], ['loans', 'Loans'], ['sched', 'Schedules']];
   const mi = (k, extra) => '<button data-act="tab" data-arg="' + k + '"' + (UI.tab === k ? ' class="on"' : '') + '>' + name(k) + (extra || '') + '</button>';
   const wm = '<button class="wm" data-act="tab" data-arg="home" title="Home: all clients">' + LOGO + 'Fin Desk</button>';
-  let h = UI.tab === 'home' ? '<header class="tb no-print"><div class="tb-l">' + wm + '</div><nav class="tb-c"></nav><div class="tb-r"><button class="btn" data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button><button class="btn pri" data-act="newClient">New client</button></div></header><div class="wrap narrow">' : '<header class="tb no-print"><div class="tb-l">' + wm + '<span class="sep">/</span><select data-chg="selClient" class="clsel" title="Switch client">' + DB.clients.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc((x.name || '').trim() || 'Untitled client') + '</option>').join('') + '</select><select class="clsel fy" data-p="fy" title="Financial year of the base statements">' + (() => { const y1 = Math.max(2029, new Date().getFullYear() + 3), L = []; for (let y = y1; y >= 2018; y--) L.push(y + '-' + String((y + 1) % 100).padStart(2, '0')); if (!L.includes(c.fy)) L.unshift(c.fy); return L.map(v => '<option value="' + esc(v) + '"' + (v === c.fy ? ' selected' : '') + '>FY ' + esc(v) + '</option>').join(''); })() + '</select></div>' +
+  let h = UI.tab === 'home' ? '<header class="tb no-print"><div class="tb-l">' + wm + '</div><nav class="tb-c"></nav><div class="tb-r"><button class="btn" data-act="tab" data-arg="help" title="How to use Fin Desk, step by step">Handbook</button><button class="btn" data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button><button class="btn pri" data-act="newClient">New client</button></div></header><div class="wrap narrow">' : '<header class="tb no-print"><div class="tb-l">' + wm + '<span class="sep">/</span><select data-chg="selClient" class="clsel" title="Switch client">' + DB.clients.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc((x.name || '').trim() || 'Untitled client') + '</option>').join('') + '</select><select class="clsel fy" data-p="fy" title="Financial year of the base statements">' + (() => { const y1 = Math.max(2029, new Date().getFullYear() + 3), L = []; for (let y = y1; y >= 2018; y--) L.push(y + '-' + String((y + 1) % 100).padStart(2, '0')); if (!L.includes(c.fy)) L.unshift(c.fy); return L.map(v => '<option value="' + esc(v) + '"' + (v === c.fy ? ' selected' : '') + '>FY ' + esc(v) + '</option>').join(''); })() + '</select></div>' +
     '<nav class="tb-c">' + (UI.tab === 'fin' ? FT.map(([k, t]) => '<button data-act="fin" data-arg="' + k + '"' + (UI.fin === k ? ' class="on"' : '') + '>' + t + '</button>').join('') : '<button data-act="tab" data-arg="fin">' + ic('<path d="M15 6l-6 6 6 6"/>') + 'Financials</button><span class="here">' + name(UI.tab) + '</span>') + '</nav>' +
     '<div class="tb-r">' + (tmode() === 'auto' ? '<button class="st ' + (UI.bridgeOk === false ? 'bad' : UI.bridgeOk ? 'ok' : 'wn') + '" data-act="bridgeOpen" title="Auto mode: ' + (UI.bridgeOk === false ? 'the bridge is not running on this PC' : 'figures can be read from TallyPrime') + '. Click to check the connection."><i></i>Auto · Tally</button>' : '') + '<button class="st ' + (errs ? 'bad' : n ? 'wn' : 'ok') + '" data-act="tab" data-arg="audit" title="Cross-statement checks"><i></i>' + (n ? n + (n === 1 ? ' check' : ' checks') : 'Tallied') + '</button>' +
     '<details class="more"><summary>More</summary><div class="menu">' + mi('home', ' - all clients') + '<hr>' + mi('setup') + mi('data') + '<hr>' + mi('cma') + mi('dpr') + mi('audit') + mi('help') + '<hr><button data-act="excelFull">Excel: full workbook (CMA, DSCR, loans)</button><button data-act="pdfFull">PDF: full report (CMA, DSCR, loans)</button><button data-act="mode">' + (tmode() === 'auto' ? 'Mode: Auto (TallyPrime) - switch to Manual' : 'Mode: Manual - switch to Auto (TallyPrime)') + '</button>' + (tmode() === 'auto' ? '<button data-act="bridgeOpen">TallyPrime Bridge</button>' : '') + '<button data-act="newClient">New client</button><button data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button></div></details>' +
-    '<button class="btn" data-act="excel">Excel</button><button class="btn pri" data-act="print">Print</button></div></header><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">';
+    '<button class="btn" data-act="tab" data-arg="help" title="How to use Fin Desk, step by step">Handbook</button><button class="btn" data-act="excel">Excel</button><button class="btn pri" data-act="print">Print</button></div></header><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">';
   if (UI.msg) { h += '<div class="flash no-print">' + esc(UI.msg) + ' <button class="lnk" data-act="clearMsg">dismiss</button></div>'; }
   h += '<main>' + (UI.pdfFull ? vFin(c) + vCma(c) /* the statements followed by the CMA data, for one PDF */ : ({ home: vHome, setup: vSetup, data: vData, fin: vFin, cma: vCma, dpr: vDpr, audit: vAudit, help: vHelp, quick: vQuick })[UI.tab](c)) + '</main><footer class="ft no-print">Concept by Avinash G<span>·</span>Last updated ' + BUILD + '</footer></div>' + (UI.bridge ? vBridge(c) : '') + (UI.sense ? vSense(c) : '');
   document.getElementById('app').innerHTML = h; window.scrollTo(0, sy);
@@ -99,18 +99,119 @@ function vSense(c) { const l = UI.sense, w = senseMap(c)[l], rz = c.synth && c.s
 function exportOK() { const bad = B.Y.concat(B.part ? [B.part] : []).filter(y => Math.abs(y.r.diff) >= 0.5); if (!bad.length) return true; return confirm('The Balance Sheet does not tally for ' + bad.map(y => y.label + (y === B.part ? ' (as on date)' : '')).join(', ') + '. Open the checks (top right) to see why.\n\nPrint / export anyway?'); }
 /* ---------- Handbook: instructions inside the app; Print saves it as a PDF ---------- */
 const HANDBOOK = [
-  ['1. What Fin Desk does', ['Prepares the Profit & Loss Account, Balance Sheet and Annexures of a business for the financial year, a Provisional period and Projected years, with CMA data and a project report for the bank.', 'It works fully offline. Clients are saved in this browser on this computer; nothing is sent anywhere.', 'It does not compute income tax.']],
-  ['2. Starting a client', ['Which document: a project report tells the business, the loan asked for and the projections in words and figures (term loan, new unit, Mudra, PMEGP). CMA data gives the figures alone in the bank\'s fixed forms (CC / OD limit, renewal, enhancement). Both are drawn from the same figures of the client, so they always agree.', 'More → PDF: full report prints the statements and the whole CMA data (forms, ratios, DSCR, sensitivity, assumptions and loan repayment schedules) as one PDF, the same set the full Excel workbook carries.', 'The cover page of the project report and of the CMA data can be Plain, a Design in black and white, or the Design in colour; New design draws another, and the one chosen stays with the client.', 'Home → Quick start asks what the finance is for and picks the document: a working capital limit gets CMA data, everything else a project report (the choice can be changed). For CMA data it asks for the last year\'s turnover, the working capital limit sought and the holding periods, then opens the CMA data as one document (cover, at a glance, Forms II to VI, ratios, DSCR, assumptions and repayment schedules) ready for PDF.', 'Home → New client. Fill the name, constitution, nature of business and financial year under More → Client details.', 'Figures can come in four ways: typed on Books; generated by the Randomizer from a turnover and a net profit; read from documents under More → Data intake; or read from TallyPrime in Auto mode.', 'Quick start: project report (on Home) asks a few plain questions - the business, the loan, what is to be bought, the turnover - and builds the loans and the report from them.', 'The three sample clients are for practice. They cannot be deleted.']],
-  ['3. The years', ['The order is always: financial year → Provisional → Projected. For F.Y. 2025-26 the financial year is 1 April 2025 to 31 March 2026 and the Provisional year starts on 1 April 2026.', 'Projected years: choose the number in the dropdown beside the year tabs. The number chosen is remembered for new clients.', 'Provisional as on: choose a completed month-end. The statements are then drawn for those months; "Full-year estimate" shows the whole year.', 'Bank balance as per passbook: enter the actual balance on that date. The difference from the calculated balance goes to capital introduced or drawings.', 'Actual figures for the provisional period: on Books, with the Provisional tab selected, tick "Type actual figures for this period". It is off unless you tick it. A typed figure replaces the calculated one; clear it to go back.', 'Figures for projected years: on Books, with a projected year selected, tick "Type figures for projected years". It is off unless you tick it. The following years are built on what you type; the checks list warns if profit falls or a head moves sharply.']],
-  ['4. Randomizer', ['Give the turnover and the net profit you want, either in rupees or as a percentage. If both are given, the rupee amount is used. Every head is kept in tens and loan interest is exact, so net profit can differ from the amount by a few rupees.', 'Net profit scale: give "from" and "to" (for example 15 and 20) and the tool picks within that scale in every year. Left blank, a proprietorship is kept between 8% and 10%. Net profit is never taken above 50% of turnover.', 'Tick the expense and income heads that apply. "Suggested for…" lists heads usual for the nature of business and learns from what you tick.', 'An amber "!" beside a head means nothing stands behind it (for example vehicle insurance without a vehicle). Click it to read why and to untick the head or keep it.', 'Any amount can be fixed by hand in the Amounts table; the remaining heads adjust and the Balance Sheet stays tallied.']],
-  ['5. Books', ['Type over any figure of the financial year to lock it. "Lock all / unlock all" works report-wise.', 'Add custom head: choose where it belongs (direct, indirect, non-operating). Non-operating items are one-off items kept out of operating profit and DSCR.', 'Fixed assets are entered in Annexure II. The rate comes from a fixed list; depreciation in the Profit & Loss Account always equals Annexure II.', 'For an asset bought during the year (a new block or an addition to an existing one), click "+ addition by date", pick the date put to use from the calendar and give the amount. The tool counts the days to 31 March and takes it at the full rate (180 days or more) or half rate (less than 180 days).']],
-  ['6. Names and schedules', ['Names of banks and parties are never made up. On the Balance Sheet, click "which bank? add the name" or "add names" beside an item to list them under Schedules. The link depends on the nature of the item: customers for debtors, suppliers for creditors, the lender for a loan, the bank for a deposit, the landlord for a rental advance. There is none for cash, GST, TDS, provisions or expenses payable.', 'Up to three break-ups are shown under the item itself; more than three go to a separate Schedules page, numbered and referred to against each item.', 'In projected years each listed row moves in the same proportion as the item.']],
-  ['7. Loans', ['Enter each loan under Loans: amount, rate, months and moratorium. Interest and the closing balance in every year come from the repayment schedule.']],
-  ['8. What the tool keeps right by itself', ['Every Balance Sheet tallies in every year; the bank balance is the balancing figure in calculated years.', 'Projected figures move upward and smoothly; net profit does not fall.', 'Selling costs follow the turnover; salaries, bonus and staff welfare move together; interest follows the deposit; rent rises by the escalation given.', 'Generated amounts are multiples of 10. Heads with a nil amount are not shown.', 'Every figure is read against what gives rise to it, by the nature of the item and not by its name, so a head you add later is checked too: any expense against the income, any item against the Balance Sheet total, any head against its own figure of the year before, stock against goods available, receivables against sales, creditors against purchases, current ratio and outside liabilities against capital.', 'The chip at the top right shows "Tallied" or the number of checks to look at; click it for the list.']],
-  ['9. Print and Excel', ['Print gives the Profit & Loss Account and Balance Sheet in portrait and the Annexures in landscape. In the print window choose "Save as PDF" and untick "Headers and footers".', 'Excel gives the same three statements with live formulas and a Trail sheet that states every assumption, percentage and generated figure. More → "Excel: full workbook" adds CMA, DSCR, ratios and loan sheets.', 'If a Balance Sheet does not tally, the tool asks before printing or exporting.', 'After an Excel export the SHA-256 of the file is shown; the Trail sheet carries a SHA-256 fingerprint of the figures. Any change in a figure changes the fingerprint.', 'Excel may open the file in Protected View because it came through the browser. To avoid it, save exports in one folder and add that folder in Excel under File → Options → Trust Center → Trusted Locations.']],
-  ['10. TallyPrime (Auto mode)', ['More → Mode switches between Manual (the default) and Auto. In Auto mode the tool can read ledger balances from the company open in TallyPrime. It only reads; it never posts.', 'Keep the period in TallyPrime the same as the financial year of the client; the tool warns when they differ.']],
-  ['11. Teaching the tool', ['Under More → Client details, the tool shows how reports will word the business activity. If it reads wrongly, click "say it the other way"; the correction is remembered on this computer for every client with that wording.', 'In the Randomizer, the heads you tick and untick are remembered against the kind of business, so the suggestions improve as you use it. Different spellings of the same business (retailers of paints, paint retailing) are read as one.']],
-  ['12. Backup', ['More → Client details → "Backup this client" saves a file; "Restore" brings it back on any computer. Take a backup before clearing browser data or changing computers.']]
+  ["Start here: your first client in five steps", [
+    "Step 1. On Home, press New client (to prepare statements) or Project report / CMA data: quick start (when a bank paper is needed quickly).",
+    "Step 2. Fill the name, constitution, what the business does and the financial year.",
+    "Step 3. Give the figures: at the least the turnover and the net profit. The tool builds the rest and you can correct any figure.",
+    "Step 4. Look at the chip at the top right. Tallied means all is well; a number means that many points to look at. Click it to read them.",
+    "Step 5. Press Print for a PDF or Excel for a workbook.",
+    "To practise first, open a sample client from Home. Samples cannot be deleted, so nothing can go wrong."]],
+  ["1. What Fin Desk does", [
+    "Prepares the Profit & Loss Account, Balance Sheet and Annexures of a business for the financial year, a Provisional period and Projected years, and from the same figures the CMA data and the project report for a bank.",
+    "It works fully offline. Clients are saved in this browser on this computer; nothing is sent anywhere.",
+    "It does not compute income tax."]],
+  ["2. Finding your way", [
+    "Home lists the clients. Click a name to open it. The Fin Desk mark at the top left always brings you back to Home.",
+    "An opened client starts on Financials, which has five parts along the top: Statements, Books, Randomizer, Loans and Schedules.",
+    "Everything else is under More: Client details, Data intake, CMA, Project report, Checks, the full Excel workbook and the full PDF.",
+    "The top bar also has the client and financial year selectors, the checks chip, Handbook, Excel and Print.",
+    "A client opened by mistake and left empty, without a name or a figure, is removed on its own."]],
+  ["3. Which document does the bank need", [
+    "Project report: tells the business, the loan asked for and the projections in words and figures. Used for a term loan, a new unit, Mudra and PMEGP.",
+    "CMA data: gives the figures alone in the bank's fixed forms. Used for a cash credit or overdraft limit, its renewal or its enhancement.",
+    "A bank may ask for both. Both come from the same figures of the client, so they always agree.",
+    "The quick start on Home asks what the finance is for and picks the document: a working capital limit gets CMA data, everything else a project report. The choice can be changed there."]],
+  ["4. Client details", [
+    "More, then Client details: name, address, PAN, GSTIN, constitution, business activity and financial year.",
+    "The business activity decides the line of business, the usual expense heads and the wording of the reports. If the tool picks the wrong line, choose it yourself under Line of business.",
+    "Partners and their profit shares are entered here for a firm."]],
+  ["5. The years", [
+    "The order is always: financial year, then Provisional, then Projected. For F.Y. 2025-26 the financial year is 1 April 2025 to 31 March 2026 and the Provisional year starts on 1 April 2026.",
+    "Projected years: choose the number in the dropdown beside the year tabs. The number chosen is remembered for new clients.",
+    "Provisional as on: choose a completed month-end. The statements are then drawn for those months; Full-year estimate shows the whole year.",
+    "Bank balance as per passbook: enter the actual balance on that date. The difference from the calculated balance goes to capital introduced or drawings."]],
+  ["6. Four ways to give the figures", [
+    "Randomizer: give a turnover and a net profit, and the tool generates every head. Quickest for a small business without books.",
+    "Books: type the figures yourself, head by head.",
+    "Data intake (under More): read figures from documents such as bank statements, loan statements and earlier financials.",
+    "TallyPrime: in Auto mode, read ledger balances from the company open in TallyPrime.",
+    "The ways can be mixed: generate first, then type over what you know."]],
+  ["7. Randomizer", [
+    "Give the turnover and the net profit you want, in rupees or as a percentage. If both are given, the rupee amount is used.",
+    "Net profit scale: give from and to (for example 15 and 20) and the tool picks within that scale in every year. Left blank, a proprietorship is kept between 8% and 10%. Net profit is never taken above 50% of turnover.",
+    "Tick the expense and income heads that apply. The suggested list shows heads usual for the line of business and learns from what you tick.",
+    "An amber ! beside a head means nothing stands behind it, for example vehicle insurance without a vehicle. Click it to read why, then untick the head or keep it.",
+    "Any amount can be fixed by hand in the Amounts table; the remaining heads adjust and the Balance Sheet stays tallied.",
+    "Generated amounts are in tens. Loan interest, depreciation and statutory dues are exact, so net profit can differ from the amount asked by a few rupees."]],
+  ["8. Books", [
+    "Type over any figure of the financial year to lock it. Lock all and unlock all work report-wise. Clear a typed figure to go back to the calculated one.",
+    "Add custom head: choose where it belongs (direct, indirect, non-operating). Non-operating items are one-off items kept out of operating profit and DSCR.",
+    "Actual figures for the provisional period: with the Provisional tab selected, tick Type actual figures for this period. It is off unless you tick it.",
+    "Figures for projected years: with a projected year selected, tick Type figures for projected years. The tool first lists what this changes and asks you to confirm. Later years are built on what you type. Loans, depreciation, opening stock and the bank balance are never typed."]],
+  ["9. Fixed assets and depreciation", [
+    "Fixed assets are entered in Annexure II. The rate comes from a fixed list; depreciation in the Profit & Loss Account always equals Annexure II.",
+    "For an asset bought during the year, click + addition by date, pick the date put to use and give the amount. The tool counts the days to 31 March and takes the full rate (180 days or more) or half the rate (less than 180 days)."]],
+  ["10. Names and schedules", [
+    "Names of banks and parties are never made up. On the Balance Sheet, click which bank? add the name or add names beside an item to list them under Schedules.",
+    "The link depends on the nature of the item: customers for debtors, suppliers for creditors, the lender for a loan, the bank for a deposit, the landlord for a rental advance. There is none for cash, GST, TDS, provisions or expenses payable.",
+    "Up to three break-ups are shown under the item itself; more than three go to a separate Schedules page, numbered and referred to against each item.",
+    "In projected years each listed row moves in the same proportion as the item."]],
+  ["11. Loans", [
+    "Enter each loan under Loans: amount, rate, months and moratorium. Interest and the closing balance in every year come from the repayment schedule.",
+    "A cash credit or overdraft limit is entered here too, with its rate.",
+    "The quick start creates the loans for you from the amount asked for."]],
+  ["12. CMA data", [
+    "More, then CMA. CMA Data (full report) is one document: cover, CMA at a Glance, Forms II to VI, ratio analysis, DSCR, sensitivity, assumptions and loan repayment schedules. The other tabs show one form at a time.",
+    "Assumptions tab: sales growth, holding periods of stock, receivables and creditors, and the drawing power margins (25% on stock and 40% on receivables unless changed).",
+    "Form V works out the maximum permissible bank finance and the drawing power, and shows any borrowing in excess of it.",
+    "The ratio page carries a short comment on repayment capacity, liquidity and outside liabilities, written from the figures themselves."]],
+  ["13. Project report", [
+    "More, then Project report. Report set-up at the top: new or existing business, Mudra or PMEGP, the facility (term loan, working capital or both), the scheme, rate and repayment period.",
+    "The report covers the summary, promoter, business and market, cost of project and means of finance, projections, repayment, viability and conclusion.",
+    "The sentences are written by the tool from the figures and differ from client to client. Click on any paragraph to change it; what you type is kept.",
+    "Lines marked Optional under a paragraph are reminders of what you may add (age, experience, key customers, licences). They show on screen only.",
+    "Rows left blank, such as power load or raw material source, stay on screen for filling in but are not printed. A table with nothing filled in is not printed at all.",
+    "PMEGP: the subsidy, own contribution and the ceiling on project cost are applied by category and area. Mudra: the category (Shishu, Kishor, Tarun, Tarun Plus) follows the loan amount."]],
+  ["14. Cover page", [
+    "The project report and the CMA data each open with a cover page. Choose Plain, Design (black and white) or Design in colour.",
+    "New design draws another design. The one chosen stays with the client."]],
+  ["15. Checks", [
+    "The chip at the top right shows Tallied or the number of checks to look at; click it for the list.",
+    "Red points are errors, such as a Balance Sheet that does not tally or a negative cash balance. Amber points are warnings to think about, such as heavy drawings or stock that looks too high.",
+    "Every figure is read against what gives rise to it: purchases against sales, stock against goods available, receivables against sales, creditors against purchases, an expense against the income, borrowings against the drawing power.",
+    "A warning does not stop you. It tells you what a bank officer is likely to ask."]],
+  ["16. Print, PDF and Excel", [
+    "Print gives the Profit & Loss Account and Balance Sheet in portrait and the Annexures in landscape. In the print window choose Save as PDF and untick Headers and footers.",
+    "Print on the CMA or Project report screen prints that document.",
+    "More, then PDF: full report prints the statements and the whole CMA data as one PDF.",
+    "Excel gives the three statements with live formulas and a Trail sheet stating every assumption, percentage and generated figure. More, then Excel: full workbook adds CMA, DSCR, ratios and loan sheets.",
+    "Buttons, hints and other screen aids never appear in the PDF or the Excel file.",
+    "If a Balance Sheet does not tally, the tool asks before printing or exporting.",
+    "After an Excel export the SHA-256 of the file is shown, and the Trail sheet carries a fingerprint of the figures. Any change in a figure changes the fingerprint.",
+    "Excel may open the file in Protected View because it came through the browser. To avoid it, save exports in one folder and add that folder in Excel under File, Options, Trust Center, Trusted Locations."]],
+  ["17. TallyPrime (Auto mode)", [
+    "More, then Mode switches between Manual (the default) and Auto. In Auto mode the tool can read ledger balances from the company open in TallyPrime. It only reads; it never posts.",
+    "Keep the period in TallyPrime the same as the financial year of the client; the tool warns when they differ."]],
+  ["18. Teaching the tool", [
+    "Under Client details the tool shows how reports will word the business activity. If it reads wrongly, click say it the other way; the correction is remembered on this computer for every client with that wording.",
+    "In the Randomizer, the heads you tick and untick are remembered against the kind of business, so the suggestions improve as you use it."]],
+  ["19. Backup and moving to another computer", [
+    "More, then Client details, then Backup this client saves a file; Restore brings it back on any computer.",
+    "Clients live in this browser only. Take a backup before clearing browser data, changing browsers or changing computers."]],
+  ["20. What the tool keeps right by itself", [
+    "Every Balance Sheet tallies in every year; the bank balance is the balancing figure in calculated years.",
+    "Projected figures move upward and smoothly; net profit does not fall.",
+    "Selling costs follow the turnover; salaries, bonus and staff welfare move together; interest follows the deposit; rent rises by the escalation given.",
+    "Heads with a nil amount are not shown.",
+    "Excel figures always match the screen."]],
+  ["21. Common questions", [
+    "The Balance Sheet does not tally. Click the checks chip; the first red point says where the difference lies.",
+    "The bank balance has turned negative. The business is short of funds in that year: reduce drawings, add capital or review the typed figures.",
+    "Net profit is not exactly what I asked. Amounts are kept in tens and interest and depreciation are exact, so a difference of a few rupees is normal.",
+    "A head I do not want is showing. Untick it in the Randomizer, or clear its amount on Books.",
+    "The report words the business wrongly. Correct it under Client details with say it the other way, or choose the Line of business yourself.",
+    "My clients have disappeared. They are saved per browser; open Fin Desk in the same browser, or Restore from a backup.",
+    "I typed projected figures and the ratios look odd. Clear the typed figures or untick the box to return to the calculated ones."]]
 ];
 function vHelp() {
   return '<div class="bar no-print"><button class="btn pri" data-act="print">Save handbook as PDF</button> <span class="hint">opens the print window: choose "Save as PDF"</span></div><div class="sheet hb"><div class="sh-head"><div class="ttl" style="font-size:16px">FIN DESK - HANDBOOK</div></div>' +
