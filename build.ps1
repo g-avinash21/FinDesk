@@ -24,3 +24,6 @@ if ($html -match '<script src=') { throw 'a script was not inlined' }
 $out = Join-Path $root 'FinSuite.html'
 [IO.File]::WriteAllText($out, $html, $utf8)
 '{0}  {1:N0} KB' -f $out, ((Get-Item $out).Length / 1KB)
+$sha = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+[IO.File]::WriteAllText(($out + '.sha256'), $sha + '  FinSuite.html' + "`n", $utf8)
+'SHA-256  ' + $sha

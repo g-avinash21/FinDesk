@@ -4,8 +4,11 @@ const XNF = '[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0';
 const XKEYS = [['revenue', 'Sales / receipts'], ['otherInc', 'Other income'], ['openStock', 'Opening stock'], ['purchases', 'Purchases'], ['direct', 'Direct expenses'], ['closeStock', 'Closing stock'], ['dep', 'Depreciation'], ['indEx', 'Indirect expenses (excluding interest)'], ['partnerPay', 'Partners\' interest and remuneration'], ['intTL', 'Interest on term loans'], ['intOD', 'Interest on working capital'], ['np', 'Net profit'],
   ['capital', 'Capital / net worth'], ['tl', 'Term loans'], ['od', 'Working capital borrowings'], ['unsec', 'Unsecured loans'], ['cred', 'Sundry creditors'], ['ocl', 'Other current liabilities'], ['fa', 'Fixed assets (net)'], ['invest', 'Investments'], ['la', 'Loans, advances and deposits'], ['debtors', 'Receivables'], ['stock', 'Inventory'], ['cash', 'Cash in hand'], ['bank', 'Bank balances and term deposits with banks'], ['draw', 'Drawings'], ['capAdd', 'Capital introduced'], ['tlPrin', 'Term loan principal repaid'], ['cmNext', 'Term loan instalments due next year'], ['nonOpInc', 'Non-operating income'], ['nonOpExp', 'Non-operating expenses']];
 const XAGG = { unsec: 'unsecured', cred: 'creditors', ocl: 'otherCL', la: 'loansAdv' };
+// SHA-256 as hex, of text or of a file's bytes (built into the browser; '' where it is not available)
+async function sha256hex(d) { try { const b = typeof d === 'string' ? new TextEncoder().encode(d) : d, h = await crypto.subtle.digest('SHA-256', b); return [...new Uint8Array(h)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
 async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance Sheet and Annexures are visible; the working sheets stay hidden so formulas keep working
   const wb = new ExcelJS.Workbook(); wb.calcProperties.fullCalcOnLoad = true; wb.creator = 'FinSuite';
+  const FP = await sha256hex(JSON.stringify([c.name, c.fy, B.Y.map((y, i) => agg(B, i)), B.part ? [B.part.months, B.part.r.np, B.part.r.assets] : 0]));
   const A = B.Y.map((y, i) => agg(B, i)), st = statusOf(c), isP = st === 'partnership' && B.Y[0].r.partners.length > 0, ie = fmtOf(c) === 'ie';
   const ysuf = y => String(y.label).replace(/[\\\/?*\[\]:]/g, '-') + (y.kind === 'Provisional' ? ' Prov' : ''), names = B.Y.map((y, i) => i === 0 ? (ie ? 'Income & Expenditure' : 'Profit & Loss') : (ie ? 'I&E ' : 'P&L ') + ysuf(y)), bnames = B.Y.map((y, i) => i === 0 ? 'Balance Sheet' : 'BS ' + ysuf(y));
   const q = s => "'" + s + "'!", colL = j => String.fromCharCode(66 + j), thin = { style: 'thin' }, CAP = 'Annexures', FAS = 'Annexures', CMA = 'CMA_Report';
@@ -30,6 +33,8 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
   B.Y.forEach((y, i) => {
     let ws = WP[i]; [WP[i], WBS[i]].forEach(w => [44, 17, 44, 17].forEach((x, j) => { w.getColumn(j + 1).width = x; }));
     const m = stmtModel(c, y), T = {}, ID = {}; let r = 1;
+    { const tl = a => sum(a.filter(x => x.t === 'i').map(x => +x.amt || 0)), off = Math.abs(tl(m.bl) - tl(m.br) - (y.r.assets != null ? y.r.liab - y.r.assets : 0)) >= 1 || m.blocks.some(b => Math.abs(tl(b.left) - tl(b.right)) >= 1); // self-check: the rows about to be written must add up exactly as the engine computed them
+      if (off) throw new Error('the statement rows for ' + y.label + ' do not add up; nothing was exported. Please report this'); }
     const head = t => { [[c.name.toUpperCase(), 1, 14], [c.address || '', 0], [idl, 0], [t, 1]].forEach(([s, b, sz]) => { if (!s) return; ws.mergeCells(r, 1, r, 4); put(ws, 'A' + r, s, { b, al: 'center', sz }); r++; }); r++; };
     const fx = (x, j, arr, s, e, tot, ac, oc, isBS) => { const v = x.amt, cl = capL(i), fl = faL(i);
       if (x.sch && wsSch && x.src !== 'plug') { const k = MSC[i].findIndex(z => z.n === x.sch.n); if (k >= 0 && SCHT[k] && MSC[0][k] && MSC[0][k].title === MSC[i][k].title && Math.abs((MSC[i][k].total || 0) - v) < 1) return F(q('Schedules') + colL(i) + SCHT[k], v); }
@@ -203,9 +208,11 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
         .forEach(([lab, fn, f]) => { if (!isP && /partners/i.test(lab)) return; put(ws, 'A' + te, lab, { box: 'all' }); A.forEach((g, i) => { const v = fn(g, i); put(ws, colL(i) + te, v, f ? { fmt: f, box: 'all' } : { al: 'center', box: 'all' }); }); te++; });
       te += 1; put(ws, 'A' + te, 'Depreciation rates used', { b: 1, u: 1 }); te++; y0.r.fa.rows.forEach(b => { put(ws, 'A' + te, b.name, { box: 'all' }); put(ws, 'B' + te, b.rate + '%', { box: 'all' }); te++; });
       if (c.loans && c.loans.length) { te += 1; put(ws, 'A' + te, 'Loans taken into the statements', { b: 1, u: 1 }); te++; c.loans.forEach(l => { put(ws, 'A' + te, l.name, { box: 'all' }); const cl = put(ws, 'B' + te, inr(+l.amount || 0) + ' at ' + (+l.rate || 0) + '% p.a.' + (l.kind === 'OD' ? ' (working capital limit)' : ', ' + (+l.months || 0) + ' monthly instalments' + (+l.morat ? ', ' + l.morat + ' months moratorium' : '')), { box: 'all' }); cl.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' }; te++; }); }
+      if (FP) { te += 1; put(ws, 'A' + te, 'SHA-256 fingerprint of the figures', { box: 'all' }); const cl = put(ws, 'B' + te, FP, { box: 'all' }); cl.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' }; ws.mergeCells(te, 2, te, Math.max(2, Math.min(6, B.Y.length + 1))); ws.getRow(te).height = 30; te++; put(ws, 'A' + te, 'It is worked out from the year-wise figures of this export; the same figures always give the same fingerprint, and any change in a figure changes it.', { it: 1 }); te++; }
       te += 1; ws.mergeCells(te, 1, te, 2); put(ws, 'A' + te, 'This sheet is a working note for the preparer. It is not part of the statements and is not printed in the PDF.', { it: 1 }); } }
   if (!full) wb.eachSheet(ws => { if (!/^(Profit & Loss|Income & Expenditure|Balance Sheet|Annexures|Schedules|Trail|P&L |I&E |BS )/.test(ws.name)) ws.state = 'hidden'; });
-  const buf = await wb.xlsx.writeBuffer();
+  const buf = await wb.xlsx.writeBuffer(), fh = await sha256hex(buf);
+  if (fh && typeof UI !== 'undefined') { UI.msg = 'Excel saved. SHA-256 of the file: ' + fh + (FP ? ' · fingerprint of the figures (also on the Trail sheet): ' + FP.slice(0, 16) + '…' : ''); try { refresh(); } catch (e) { } }
   dl(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), slug(c.name) + '_' + c.fy + '.xlsx');
   return buf;
 }

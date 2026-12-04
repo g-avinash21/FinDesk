@@ -8,7 +8,7 @@ const SCHEMES = {
 };
 const mudraCat = v => v <= 0 ? '—' : v <= 50000 ? 'Shishu' : v <= 500000 ? 'Kishor' : v <= 1000000 ? 'Tarun' : v <= 2000000 ? 'Tarun Plus' : 'Above the Mudra ceiling of Rs. 20 lakh';
 function projDefaults(c) {
-  c.proj = Object.assign({ bizMode: c.mode === 'synth' ? 'new' : 'existing', facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null }, c.proj || {});
+  c.proj = Object.assign({ bizMode: 'existing', /* never 'new' by default: opening the project report or exporting must not change the statements */ facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null }, c.proj || {});
   return c.proj;
 }
 // loans the user entered directly (not built from a scheme): when only these exist, the report presents the unit as it is actually financed
