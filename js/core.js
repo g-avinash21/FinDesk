@@ -266,7 +266,9 @@ function synth(c) {
   const s = c.synth, a = s.a, ov = s.ov || {}, so = s.srcOv || {}, ind = getInd(c), nat = natureOf(c), IE = nat === 'S' || nat === 'A', st = statusOf(c);
   const rz = s.rz && s.rz.on ? s.rz : null, J = (k, lo, hi) => lo + (hi - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|' + k);
   const lines = [];
-  const put = (key, sec, label, amt, src, ex) => { const lock = key in ov, v = lock ? +ov[key] : R(amt); lines.push(Object.assign({ id: key, key, sec, label, amt: v, src: lock ? (so[key] || src) : src, lock }, ex || {})); return v; };
+  // generated amounts are multiples of 10 (or the rounding chosen for the client); figures typed by the user and calculated interest / depreciation stay exact
+  const u = [1, 10, 100, 1000].indexOf(+(c.assum || {}).round) >= 0 ? +c.assum.round : 10, R = x => Math.round((+x || 0) / u) * u;
+  const put = (key, sec, label, amt, src, ex) => { const lock = key in ov, v = lock ? +ov[key] : ex && ex.anchor ? Math.round(+amt || 0) : R(amt); lines.push(Object.assign({ id: key, key, sec, label, amt: v, src: lock ? (so[key] || src) : src, lock }, ex || {})); return v; };
   const rev = +a.sales || 0, svc = IE ? 0 : +a.service || 0, tot = rev + svc;
   if (IE) put('svc', 'income', ind.rec || K.svc[1], rev, so.sales || 'anchor', { anchor: 'sales' }); else put('sales', 'sales', 'Sales', rev, so.sales || 'anchor', { anchor: 'sales' });
   if (svc) put('svc2', 'income', K.svc2[1], svc, 'anchor', { anchor: 'service' });
@@ -315,7 +317,7 @@ function synth(c) {
   let rest = budget - lockedSum, squeezed = false; const floor = R(tot * 0.012);
   if (rest < floor) { rest = floor; squeezed = true; }
   const free = heads.filter(h => !isLocked(h) && h.w > 0), raw = free.map(h => h.w * J(h.key, rz ? .7 : .86, rz ? 1.3 : 1.14)), rs = raw.reduce((x, v) => x + v, 0) || 1; let acc = 0;
-  free.forEach((h, i) => { h.v = i === free.length - 1 ? rest - acc : R(rest * raw[i] / rs); acc += h.v; });
+  free.forEach((h, i) => { h.v = R(i === free.length - 1 ? rest - acc : rest * raw[i] / rs); acc += h.v; });
   heads.forEach(h => put(h.key, 'indirect', h.label, h.fix != null ? h.fix : (h.v || 0), h.src, h.extra ? { extra: 1, lock: true } : null));
   extraOther.forEach(e => lines.push({ id: e.id, key: e.id, sec: e.sec, label: e.label, amt: +e.amt || 0, src: e.src || 'manual', lock: true, extra: 1 }));
   const rank = l => l.sec !== 'indirect' ? 0 : /^int:/.test(l.key) ? 3 : l.src === 'linked' ? 2 : 1;
@@ -445,7 +447,9 @@ function projectYear(c, prev, k, sch, tw, frac) {
   if (nat !== 'A' && A.npBand !== false && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
     if (rev > 0) { const [lo, hi] = npBand(c), w = Math.min(0.6, (hi - lo) / 2), pct = r0.np / rev * 100, tgt = pct < lo ? lo + Math.abs(jit('npb', w)) : pct > hi ? hi - Math.abs(jit('npb', w)) : null;
       if (tgt != null) { const adj = y.lines.filter(l => l.sec === 'indirect' && !l.auto && !l.fix && !l.rule && l.amt > 0), tot = sum(adj.map(l => l.amt)), delta = rn(r0.np - tgt / 100 * rev); let acc = 0;
-        if (adj.length && tot + delta > tot * 0.2) adj.forEach((l, i) => { const v = i === adj.length - 1 ? delta - acc : rn(delta * l.amt / tot); l.amt += v; acc += v; }); } } }
+        // expenses are not cut by more than half; what they cannot carry comes from a better gross profit (lower purchases)
+        const d1 = adj.length ? (delta < -tot * 0.5 ? -rn(tot * 0.5) : delta) : 0, rem = delta - d1; if (adj.length) adj.forEach((l, i) => { const v = i === adj.length - 1 ? d1 - acc : rn(d1 * l.amt / tot); l.amt += v; acc += v; });
+        if (rem < 0) { const pl = y.lines.filter(l => l.sec === 'purchases' && l.amt > 0), pt = sum(pl.map(l => l.amt)); let pa = 0; if (pl.length && pt + rem > pt * 0.3) pl.forEach((l, i) => { const v = i === pl.length - 1 ? rem - pa : rn(rem * l.amt / pt); l.amt += v; pa += v; }); } } } }
   // capital / partners
   const earn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
   const dpBase = Math.min(0.5, Math.max(0.25, earn > 0 ? pr.draw / earn : 0.4)) + jit('draw', 0.03), dp = nat === 'A' ? 0 : blank(A.drawPct) ? dpBase : +A.drawPct / 100;

@@ -13,7 +13,7 @@ You are reviewing **FinSuite**, an offline, single-folder HTML/JavaScript applic
 - Projects up to 10 years, with a provisional year treated separately from projected years, figures rounded to Rs. 10 with seeded head-wise variation, and the bank balance as the balancing figure.
 - Produces CMA Forms II to VI including MPBF (Tandon first and second method, Nayak turnover method), DSCR, ratios, and a bank project report with scheme handling (PMEGP, Mudra, CGTMSE), an optimiser for bank norms, stress tests, break-even, payback, NPV and IRR.
 - Runs cross-statement checks and exports an Excel workbook with live formulas (sheet 1 Profit & Loss or Income & Expenditure, sheet 2 Balance Sheet, sheet 3 Annexures, then one P&L and one Balance Sheet sheet per later year, CMA, DSCR, ratios, loan schedules), plus PDF through the browser's print.
-- Opens on Financials (Statements, Books, Loans, Bank & parties); client details, data intake, CMA, project report and checks sit under a "More" menu because most jobs need only the financial statements.
+- Opens on Financials (Statements, Books, Loans, Schedules); client details, data intake, CMA, project report and checks sit under a "More" menu because most jobs need only the financial statements.
 
 ## Rules the application must keep (do not suggest breaking these)
 
@@ -47,7 +47,7 @@ You are reviewing **FinSuite**, an offline, single-folder HTML/JavaScript applic
 - Point out duplicated logic, unclear naming, and places where the very dense one-line style will make maintenance hard. Suggest a file or module split only if it needs no build tools.
 
 **D. Usability for a CA's office**
-- Walk through the screens (Statements, Books, Loans, Bank & parties, and the More menu: Client details, Data intake, CMA, Project report, Checks) as an article assistant would. Where would they get stuck or make a mistake?
+- Walk through the screens (Statements, Books, Loans, Schedules, and the More menu: Client details, Data intake, CMA, Project report, Checks) as an article assistant would. Where would they get stuck or make a mistake?
 - What is missing that a practice needs every week? Examples to consider: comparative previous-year columns, notes to accounts, schedules of loans and advances, party-wise ageing, a Receipts & Payments account for associations, multiple bank accounts, opening Balance Sheet entry, a year-roll-forward button, a closing-entries checklist.
 - Which features are over-built and could confuse users?
 

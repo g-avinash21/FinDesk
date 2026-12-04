@@ -125,16 +125,17 @@ input.bare{height:auto;border-color:transparent;background:transparent;padding:1
 .ch{width:100%;max-width:640px;display:block;margin:4px auto}.ch text{font:10px Inter,"Segoe UI",Arial,sans-serif;fill:#000}
 pre{white-space:pre-wrap;font-size:11px}
 @media(max-width:900px){.cols,.two{grid-template-columns:1fr}}
-@page{size:A4 portrait;margin:14mm 12mm}
-@page land{size:A4 landscape;margin:12mm}
+/* page margin 0 stops the browser printing its own date, title, address and page number; the margin is given by the sheet padding instead */
+@page{size:A4 portrait;margin:0}
+@page land{size:A4 landscape;margin:0}
 @media print{
  body{background:#fff}
  .no-print,.badge,.flash{display:none!important}
  main{padding:0;max-width:none}
- .sheet{border:0;padding:0;margin:0;max-width:none;page-break-after:always;break-after:page}
+ .sheet{border:0;padding:14mm 12mm;margin:0;max-width:none;page-break-after:always;break-after:page;-webkit-box-decoration-break:clone;box-decoration-break:clone}
  .sheet:last-child{page-break-after:auto;break-after:auto}
- .sheet.wide{page:land}.sheet.anx{break-inside:avoid;page-break-inside:avoid}
- .cover{padding-top:70mm;min-height:0}
+ .sheet.wide,.sheet.anx{page:land;padding:12mm}.sheet.anx{break-inside:avoid;page-break-inside:avoid}
+ .cover{padding:70mm 14mm 0;min-height:0}
  .ed{border:0}input.bare,.sheet input,.sheet select{border:0;background:none;-webkit-appearance:none;appearance:none;padding:0}
  tr{page-break-inside:avoid}h3,h4{page-break-after:avoid}
  *{color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
