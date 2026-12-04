@@ -284,10 +284,12 @@ function rzHead(ind, label) { const hit = BASE_EXP.concat(ind.ex || []).find(x =
 const NP_MIN = 8, NP_MAX = 10; // defaults; the user can set another band per client (assum.npMin / assum.npMax)
 // minimum 8%; the upper end is 10% when left to the app, rises to the target the user enters, and never goes beyond 50% of turnover
 const NP_CAP = 50;
-function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' && c.synth && c.synth.a && !blank(c.synth.a.np) ? +c.synth.a.np || 0 : 0, lo = Math.min(NP_CAP, blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0)), hi = Math.min(NP_CAP, blank(A.npMax) ? Math.max(NP_MAX, lo, t) : +A.npMax || 0); return [lo, Math.max(lo, hi)]; }
+// the net profit asked for, as a percentage: from the amount in rupees when that is given (it wins), else from the percentage; '' when neither is given
+function npAsk(c) { const a = (c.synth || {}).a || {}, n = natureOf(c), t = (+a.sales || 0) + (n === 'S' || n === 'A' ? 0 : +a.service || 0); if (!blank(a.npAmt) && t > 0) return (+a.npAmt || 0) / t * 100; return blank(a.np) ? '' : +a.np || 0; }
+function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' ? +npAsk(c) || 0 : 0, lo = Math.min(NP_CAP, blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0)), hi = Math.min(NP_CAP, blank(A.npMax) ? Math.max(NP_MAX, lo, t) : +A.npMax || 0); return [lo, Math.max(lo, hi)]; }
 // the net profit band is kept only for a proprietorship; firms, companies and associations take the figure entered or the industry norm
 const bandOn = c => natureOf(c) !== 'A' && statusOf(c) === 'proprietorship';
-function npTarget(c) { const s = c.synth || {}, a = s.a || {}, ind = getInd(c); if (!bandOn(c)) return blank(a.np) ? ind.np : +a.np; const [lo, hi] = npBand(c), v = blank(a.np) ? lo + (Math.max(lo, Math.min(hi, NP_MAX)) - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : +a.np; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
+function npTarget(c) { const s = c.synth || {}, ask = npAsk(c), ind = getInd(c); if (!bandOn(c)) return ask === '' ? ind.np : Math.round(ask * 100) / 100; const [lo, hi] = npBand(c), v = ask === '' ? lo + (Math.max(lo, Math.min(hi, NP_MAX)) - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : ask; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
 // provisional = 1 April up to the last completed month-end (4 Dec 2026 -> 30 Nov 2026 = 8 months), unless the user fixes the months
 function provMonthsOf(c) { const A = c.assum || {}; if (!blank(A.provMonths)) return +A.provMonths || 12; const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
 function indHeads(ind, s) {
@@ -329,7 +331,7 @@ function synth(c) {
   if ((tot >= 4000000 && !rz) || 'acc' in ov) commit('acc', K.acc[1], Math.round((15000 + tot * 0.0007 * J('acc', .7, 1.2)) / 500) * 500, 'linked');
   let auditFee = 0; if (((tot >= 10000000 || a.audit) && !rz) || 'audit' in ov) auditFee = commit('audit', K.audit[1], Math.round((20000 + tot * 0.0005) * J('aud', .9, 1.15) / 500) * 500, 'linked');
   ['gstFee', 'itcWO', 'procFee', 'intLoan', 'intOD'].forEach(k => { if (k in ov) commit(k, K[k][1], 0, 'doc'); });
-  const npPct = npTarget(c) / 100, npT = R(tot * npPct) + (rz ? 0 : incOther); let GP = 0, purch = 0, gpUp = null;
+  const npPct = npTarget(c) / 100, npRs = !blank(a.npAmt) && tot > 0 && Math.abs(+a.npAmt / tot * 100 - npTarget(c)) < 0.006 ? +a.npAmt : null, npT = npRs != null ? R(npRs) : R(tot * npPct) + (rz ? 0 : incOther); /* an amount in rupees, when given and within the limits, is met exactly */ let GP = 0, purch = 0, gpUp = null;
   if (!IE) {
     // net profit comes first: when the gross profit asked for cannot carry the target net profit, gross profit is raised to the level that can
     const hp = indHeads(ind, s), lockPre = sum(hp.filter(h => h.key in ov).map(h => +ov[h.key] || 0)) + sum((s.extra || []).filter(e => e.sec === 'indirect').map(e => +e.amt || 0)) + sum(Object.keys(ov).filter(k => K[k] && K[k][0] === 'indirect' && !lines.some(l => l.key === k) && !hp.some(h => h.key === k)).map(k => +ov[k] || 0));
@@ -369,6 +371,9 @@ function synth(c) {
   const bankLine = { id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: bankLock ? +ov.bank : R(tot * 0.011 * J('bank', .7, 1.4) + 12000), src: bankLock ? (so.bank || 'manual') : 'plug', lock: bankLock };
   lines.push(bankLine);
   const y = { label: c.fy, kind: c.baseKind || 'Estimated', idx: 0, lines, fa, cap: { open: 0, add: +a.capAdd || 0, draw: 0 }, partners: [], squeezed, gpUp, synth: 1 };
+  if (npRs != null) { // the few rupees lost to rounding (loan interest is not a round figure) go into purchases, or the last expense head, so the amount asked for is met
+    const t0 = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), d = Math.round(npRs - t0.npBefore), pu = lines.find(l => l.key === 'purch' && !('purch' in ov) && l.amt > 100), hd = pu || lines.filter(l => l.sec === 'indirect' && !l.lock && !(l.key in ov) && !/^int:/.test(l.key) && l.amt > 100).pop();
+    if (d && Math.abs(d) <= 20 && hd) hd.amt = r2(hd.amt - d); }
   const r = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), np = r.npBefore; let add = +a.capAdd || 0;
   const dp = (blank(a.drawPct) ? 55 : +a.drawPct) / 100, otherLiab = r.secured + r.unsecured + r.curLiab;
   let draw = nat === 'A' ? 0 : 'draw' in ov ? +ov.draw : Math.round(Math.max(0, np) * dp * J('draw', .92, 1.08) / 100) * 100;
