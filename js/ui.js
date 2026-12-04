@@ -34,7 +34,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '4 Dec 2026, 7:48 PM'; // shown in the footer; change when the app is updated
+const BUILD = '4 Dec 2026, 7:51 PM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -179,6 +179,7 @@ const HANDBOOK = [
     "The chip at the top right shows Tallied or the number of checks to look at; click it for the list.",
     "Red points are errors, such as a Balance Sheet that does not tally or a negative cash balance. Amber points are warnings to think about, such as heavy drawings or stock that looks too high.",
     "Every figure is read against what gives rise to it: purchases against sales, stock against goods available, receivables against sales, creditors against purchases, an expense against the income, borrowings against the drawing power.",
+    "An item shown in one period and not in another (actual, provisional or projected, in any combination) is pointed out: a bank account, deposit, customer, supplier, advance or any income or expense head. It can be genuine, such as a new account opened; keep the basis ready.",
     "A warning does not stop you. It tells you what a bank officer is likely to ask."]],
   ["16. Print, PDF and Excel", [
     "Print gives the Profit & Loss Account and Balance Sheet in portrait and the Annexures always in landscape. In the print window choose Save as PDF. The date, page title and web address that browsers add are kept out by the tool.",
