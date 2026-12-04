@@ -23,7 +23,7 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 - **Randomizer:** give the turnover (typed, or read from TallyPrime) and a target net profit %, tick the expense and income heads to use, and it spreads the amounts at random over only those heads to land on the target.
 - **Projections** for up to 10 years, with a provisional year kept separate. Opening stock, capital, written down values and loan balances carry forward from the previous year, and every Balance Sheet tallies.
 - **CMA data** (Forms II to VI, MPBF, DSCR, ratios) and a **bank project report** with scheme handling, stress tests and break-even.
-- **Output:** an Excel workbook with live formulas (sheet 1 Profit & Loss, sheet 2 Balance Sheet, sheet 3 Annexures) and PDF through the browser's Print. Both are black and white. Heads left blank do not appear.
+- **Output:** an Excel workbook with live formulas (sheet 1 Profit & Loss, sheet 2 Balance Sheet, sheet 3 Annexures, plus a Trail sheet that states every assumption and percentage used) and PDF through the browser's Print. Both are black and white. Heads left blank do not appear.
 
 ## What it deliberately does not do
 

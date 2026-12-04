@@ -10,6 +10,10 @@ $css = "<style>@font-face{font-family:'Inter';font-style:normal;font-weight:400 
 $tag = '<link rel="stylesheet" href="lib/fonts/fonts.css">'
 if ($html.IndexOf($tag) -lt 0) { throw 'font link not found' }
 $html = $html.Replace($tag, $css)
+# icon: inline as data URIs so the single file carries its own logo
+$png = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'icon.png'))); $svgi = 'data:image/svg+xml;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'icon.svg')))
+if ($html.IndexOf('href="icon.png"') -lt 0) { throw 'icon link not found' }
+$html = $html.Replace('href="icon.png"', 'href="' + $png + '"').Replace('href="icon.svg"', 'href="' + $svgi + '"')
 $worker = '<script type="text/plain" id="pdfWorkerSrc">' + (Protect-Script (Get-Text 'lib\pdf.worker.min.js')) + '</script>' +
   "<script>window.FS_BAT = '" + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'FinSuite Auto.bat'))) + "';</script>" + "<script>window.FS_WORKER = URL.createObjectURL(new Blob([document.getElementById('pdfWorkerSrc').textContent], { type: 'text/javascript' }));</script>"
 $first = $true

@@ -94,6 +94,8 @@ $parentOf = @{}
 foreach ($g in $r.xml.SelectNodes('//GROUP')) { $n = $g.GetAttribute('NAME'); if (-not $n) { $n = Node-Text $g 'NAME' }; if ($n) { $parentOf[$n] = (Node-Text $g 'PARENT') } }
 if ($parentOf.Count -eq 0) { Stop-Run 'TallyPrime returned no groups. Is the right company open?' 6 }
 function Get-Primary([string]$g) { $seen = 0; $cur = $g; while ($parentOf.ContainsKey($cur) -and $parentOf[$cur] -and $parentOf[$cur] -notmatch '^\W*Primary$' -and $seen -lt 30) { $cur = $parentOf[$cur]; $seen++ }; return $cur }
+$known = 'sales accounts','purchase accounts','direct expenses','direct incomes','indirect expenses','indirect incomes','secured loans','bank od a/c','bank occ a/c','unsecured loans','loans (liability)','sundry creditors','duties & taxes','provisions','current liabilities','fixed assets','investments','stock-in-hand','deposits (asset)','loans & advances (asset)','sundry debtors','cash-in-hand','bank accounts','current assets','capital account','reserves & surplus','suspense a/c','misc. expenses (asset)','branch / divisions'
+function Get-Near([string]$g) { $seen = 0; $cur = $g; while ($cur -and $seen -lt 30) { if ($known -contains $cur.ToLower().Trim()) { return $cur }; if (-not $parentOf.ContainsKey($cur) -or -not $parentOf[$cur] -or $parentOf[$cur] -match '^\W*Primary$') { break }; $cur = $parentOf[$cur]; $seen++ }; return '' }
 $primaries = @($parentOf.Keys | Where-Object { -not $parentOf[$_] -or $parentOf[$_] -match '^\W*Primary$' } | Sort-Object)
 Add-Log "Step 3 ok: $($parentOf.Count) groups, $($primaries.Count) primary groups, $($r.ms) ms."
 
@@ -109,7 +111,7 @@ foreach ($pg in $primaries) {
     $name = $l.GetAttribute('NAME'); if (-not $name) { $name = Node-Text $l 'NAME' }; if (-not $name) { continue }
     $par = Node-Text $l 'PARENT'; $op = Split-Amount (Node-Text $l 'OPENINGBALANCE'); $cl = Split-Amount (Node-Text $l 'CLOSINGBALANCE')
     $prim = if ($par) { Get-Primary $par } else { $pg }
-    $lines.Add(('L|' + ($name -replace '\|', '/') + '|' + ($par -replace '\|', '/') + '|' + ($prim -replace '\|', '/') + '|' + $op[0] + '|' + $op[1] + '|' + $cl[0] + '|' + $cl[1])); $n++
+    $lines.Add(('L|' + ($name -replace '\|', '/') + '|' + ($par -replace '\|', '/') + '|' + ($prim -replace '\|', '/') + '|' + $op[0] + '|' + $op[1] + '|' + $cl[0] + '|' + $cl[1] + '|' + ((Get-Near $par) -replace '\|', '/'))); $n++
   }
   $total += $n; Add-Log "Step 4.$i ok: '$pg' $n ledgers, $($r.ms) ms."
 }

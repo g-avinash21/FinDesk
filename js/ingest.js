@@ -220,7 +220,8 @@ const TGROUP = { 'sales accounts': 'sales', 'purchase accounts': 'purchases', 'd
 function tallyToBooks(c, led, stock) { // led: [{name, parent, primary, open, close}] with Dr positive
   const y = { label: c.fy, lines: [], fa: [], cap: { open: 0, add: 0, draw: 0 }, partners: [] }, add = (sec, label, amt, key) => y.lines.push({ id: uid(), sec, label, amt: r2(amt), src: 'tally', key: key || keyOf(sec, label) });
   let cred = 0, deb = 0, duties = 0, depBooks = 0, n = 0; const faL = [], capL = [], part = statusOf(c) === 'partnership';
-  led.forEach(l => { const g = TGROUP[String(l.primary || l.parent || '').toLowerCase().trim()], cl = +l.close || 0, op = +l.open || 0; if (!g || (!cl && !op)) return; n++;
+  const tg = s => TGROUP[String(s || '').toLowerCase().trim()];
+  led.forEach(l => { const g = tg(l.grp) || tg(l.parent) || tg(l.primary), cl = +l.close || 0, op = +l.open || 0; if (!g || (!cl && !op)) return; n++;
     switch (g) {
       case 'sales': if (cl) add('sales', l.name, -cl); break; case 'income': if (cl) add('income', l.name, -cl); break;
       case 'purchases': if (cl) add('purchases', l.name, cl); break; case 'direct': if (cl) add('direct', l.name, cl); break;
@@ -247,13 +248,13 @@ function tallyToBooks(c, led, stock) { // led: [{name, parent, primary, open, cl
   if (part) { const names = {}; capL.forEach(l => { const nm = l.name.replace(/\b(capital|current|drawings?|a\/?c|account)\b/gi, '').replace(/[-–()]/g, ' ').replace(/\s+/g, ' ').trim() || l.name; const p = names[nm] = names[nm] || { name: nm, ratio: 0, fixed: 0, curOpen: 0, add: 0, draw: 0, intRate: 0, rem: 0 };
       if (/drawing/i.test(l.name)) p.draw += Math.max(0, +l.close || 0); else if (/current/i.test(l.name)) { p.curOpen += -(+l.open || 0); const mv = -(+l.close || 0) + (+l.open || 0); if (mv >= 0) p.add += mv; else p.draw += -mv; } else { p.fixed += -(+l.close || 0); } });
     y.partners = Object.values(names); const k = y.partners.length || 1; y.partners.forEach(p => { p.ratio = r2(100 / k); }); }
-  else capL.forEach(l => { const op = -(+l.open || 0), cl = -(+l.close || 0); if (/drawing/i.test(l.name)) { y.cap.draw += Math.max(0, +l.close || 0); y.cap.open += op; } else { y.cap.open += op; const mv = cl - op; if (mv >= 0) y.cap.add += mv; else y.cap.draw += -mv; } });
+  else capL.forEach(l => { const op = -(+l.open || 0), cl = -(+l.close || 0), mv = cl - op; y.cap.open += op; if (mv >= 0) y.cap.add += mv; else y.cap.draw += -mv; }); // opening + introduced - drawings always equals the Tally closing balance
   return { y, n };
 }
 function parseTallyExport(text) { // pipe file written by the TDL: L|name|parent|primary|open|Dr/Cr|close|Dr/Cr and S|open|close
   const led = []; let stock = { open: 0, close: 0 }, co = '';
   text.split(/\r?\n/).forEach(ln => { const p = ln.split('|'); if (p[0] === 'C') co = p[1] || ''; else if (p[0] === 'S') { stock.open += Math.abs(num(p[1])); stock.close += Math.abs(num(p[2])); }
-    else if (p[0] === 'L' && p.length >= 8) led.push({ name: p[1], parent: p[2], primary: p[3], open: Math.abs(num(p[4])) * (/cr/i.test(p[5]) ? -1 : 1), close: Math.abs(num(p[6])) * (/cr/i.test(p[7]) ? -1 : 1) }); });
+    else if (p[0] === 'L' && p.length >= 8) led.push({ name: p[1], parent: p[2], primary: p[3], grp: p[8] || '', open: Math.abs(num(p[4])) * (/cr/i.test(p[5]) ? -1 : 1), close: Math.abs(num(p[6])) * (/cr/i.test(p[7]) ? -1 : 1) }); });
   return { led, stock, co };
 }
 /* ---------- TallyPrime through the local bridge (FinSuite Auto) ----------
@@ -278,11 +279,11 @@ async function tallyFetch(c, co) {
   const tx = (el, tag) => { const n = el.getElementsByTagName(tag)[0]; return n ? n.textContent.trim() : ''; }, amt = s => -num(s); // Tally XML: debit balances are negative
   const gx = await call('FSGroups', '<COLLECTION NAME="FSGroups" ISMODIFY="No"><TYPE>Group</TYPE><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>Parent</NATIVEMETHOD></COLLECTION>'), par = {};
   [...gx.getElementsByTagName('GROUP')].forEach(e => { const n = e.getAttribute('NAME') || tx(e, 'NAME'); if (n) par[n] = tx(e, 'PARENT'); });
-  const top = g => !par[g] || /^\W*Primary$/.test(par[g]), prim = g => { let cur = g, i = 0; while (cur in par && !top(cur) && i++ < 30) cur = par[cur]; return cur; }, tops = Object.keys(par).filter(top).sort();
+  const top = g => !par[g] || /^\W*Primary$/.test(par[g]), prim = g => { let cur = g, i = 0; while (cur in par && !top(cur) && i++ < 30) cur = par[cur]; return cur; }, near = g => { let cur = g, i = 0; while (cur && i++ < 30) { if (TGROUP[cur.toLowerCase().trim()]) return cur; if (!(cur in par) || top(cur)) break; cur = par[cur]; } return ''; }, tops = Object.keys(par).filter(top).sort();
   if (!tops.length) throw new Error('TallyPrime returned no groups; check that the right company is open');
   const led = [];
   for (const pg of tops) { const x = await call('FSLed', '<COLLECTION NAME="FSLed" ISMODIFY="No"><TYPE>Ledger</TYPE><CHILDOF>' + xe(pg) + '</CHILDOF><BELONGSTO>Yes</BELONGSTO><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>Parent</NATIVEMETHOD><NATIVEMETHOD>OpeningBalance</NATIVEMETHOD><NATIVEMETHOD>ClosingBalance</NATIVEMETHOD></COLLECTION>');
-    [...x.getElementsByTagName('LEDGER')].forEach(e => { const parent = tx(e, 'PARENT'); if (!(e.getAttribute('NAME') || tx(e, 'NAME'))) return; led.push({ name: e.getAttribute('NAME') || tx(e, 'NAME'), parent, primary: parent ? prim(parent) : pg, open: amt(tx(e, 'OPENINGBALANCE')), close: amt(tx(e, 'CLOSINGBALANCE')) }); }); }
+    [...x.getElementsByTagName('LEDGER')].forEach(e => { const parent = tx(e, 'PARENT'); if (!(e.getAttribute('NAME') || tx(e, 'NAME'))) return; led.push({ name: e.getAttribute('NAME') || tx(e, 'NAME'), parent, grp: near(parent), primary: parent ? prim(parent) : pg, open: amt(tx(e, 'OPENINGBALANCE')), close: amt(tx(e, 'CLOSINGBALANCE')) }); }); }
   let stock = { open: 0, close: 0 }; try { const s = await call('FSStock', '<COLLECTION NAME="FSStock" ISMODIFY="No"><TYPE>Stock Item</TYPE><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>OpeningValue</NATIVEMETHOD><NATIVEMETHOD>ClosingValue</NATIVEMETHOD></COLLECTION>'); [...s.getElementsByTagName('STOCKITEM')].forEach(e => { stock.open += Math.abs(num(tx(e, 'OPENINGVALUE'))); stock.close += Math.abs(num(tx(e, 'CLOSINGVALUE'))); }); } catch (e) { }
   // warn when TallyPrime itself is set to a different period from this client's financial year
   let warn = ''; try { const ask = async v => ((await tallyPost(T_CUR_XML.replace('##SVCurrentCompany', v), co && co.port)).match(/<RESULT[^>]*>([^<]*)<\/RESULT>/) || [])[1] || '', nz = s => { const m = String(s).trim().match(/^(\d{1,2})-([A-Za-z]{3})[a-z]*-(\d{2,4})$/); return m ? +m[1] + '-' + m[2].toLowerCase() + '-' + m[3].slice(-2) : ''; }, pf = (await ask('##SVFromDate')).trim(), pt = (await ask('##SVToDate')).trim();
