@@ -554,6 +554,13 @@ function projectYear(c, prev, k, sch, tw, frac) {
   y.r = compute(y, c);
   return y;
 }
+/* typed figures for a calculated year: loans, opening stock and the balancing figures are never typed; the bank balance rebalances */
+function typedFixed(l) { return l.src === 'plug' || l.key === 'odAuto' || l.sec === 'openStock' || !!l.auto || l.key === 'fdAuto'; }
+function typedYear(c, y, ov) { let ch = 0;
+  y.lines.forEach(l => { const v = ov[l.id]; if (blank(v) || typedFixed(l)) return; y.calc = y.calc || {}; y.calc[l.id] = l.amt; l.amt = r2(+v || 0); l.src = 'typed'; ch++; });
+  if (!ch) return; const bl = y.lines.find(l => l.sec === 'bank' && l.src === 'plug'), oi = y.lines.findIndex(l => l.key === 'odAuto'); if (oi >= 0) y.lines.splice(oi, 1);
+  if (bl) { bl.amt = 0; const g0 = compute(y, c), gap = r2(g0.liab - g0.assets); if (gap >= 0) bl.amt = gap; else y.lines.push({ id: 'odAuto', key: 'odAuto', sec: 'secured', label: 'Bank OD / CC (projected requirement)', amt: -gap, src: 'plug', lk: 'OD' }); }
+  y.typed = ch; y.r = compute(y, c); }
 function buildYears(c, tw) {
   tw = tw || {}; c.assum.prov = true; // the order is always: financial year, then the provisional year, then the projected years
   const A = c.assum, n = Math.min(10, Math.max(0, +A.years || 0)) + (A.prov ? 1 : 0);
@@ -561,7 +568,8 @@ function buildYears(c, tw) {
   const b = c.mode === 'synth' ? synth(c) : resolveBase(c, sch);
   if (c.mode === 'synth') (c.synth.extra || []).forEach(e => { const l = b.lines.find(x => x.key === e.id); if (l) { l.rule = e.rule; l.rp = e.rp; l.nonop = e.nonop; l.cust = 1; l.src = 'custom'; } });
   b.r = compute(b, c); const Y = [b];
-  for (let k = 1; k <= n; k++) Y.push(projectYear(c, Y[k - 1], k, sch, tw));
+  const stress = !!(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate);
+  for (let k = 1; k <= n; k++) { const yk = projectYear(c, Y[k - 1], k, sch, tw); if (A.projEdit && A.projOv && A.projOv[k] && !stress) typedYear(c, yk, A.projOv[k]); Y.push(yk); } /* a figure typed for a projected year (only when switched on) replaces the calculated one; the next year is built on it */
   const pm = provMonthsOf(c); let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
   // provisional period: figures typed from the actual books replace the calculated ones (only when the switch is on); the bank balance then balances
   if (part && A.provEdit && A.provOv && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { let ch = 0;
@@ -612,8 +620,27 @@ function irr(cf) { let lo = -0.95, hi = 5; const f = r => cf.reduce((s, v, t) =>
 const npv = (rate, cf) => cf.reduce((s, v, t) => s + v / Math.pow(1 + rate, t), 0);
 
 /* ---------- cross-statement audit ---------- */
+/* common-sense checks on what has been entered, for every year and the provisional period: each figure is read against what gives rise to it */
+function entryChecks(c, B) { const out = [], add = (s, t, d) => out.push([s, t, d]), nat = natureOf(c), ys = B.Y.map((y, i) => ({ y, p: i ? B.Y[i - 1] : null, f: 1, lb: y.label })); if (B.part) ys.push({ y: B.part, p: B.Y[0], f: (B.part.months || 12) / 12, lb: 'the ' + B.part.months + ' months of ' + B.part.label });
+  ys.forEach(({ y, p, f, lb }) => { const r = y.r, rev = r.revenue || 0, pur = r.purchases || 0, cogs = (r.openStock || 0) + pur + (r.direct || 0) - (r.closeStock || 0), avail = (r.openStock || 0) + pur + (r.direct || 0), trade = nat !== 'A' && (pur > 0 || r.closeStock > 0 || r.openStock > 0);
+    if (rev <= 0 && (pur > 0 || r.indirect > 0)) add('warn', 'No sales or receipts but costs are entered — ' + lb, 'Purchases ' + inr(pur) + ' and expenses ' + inr(r.indirect || 0) + ' stand against nil income.');
+    if (trade && rev > 0 && pur > rev) add('warn', 'Purchases exceed sales — ' + lb, 'Purchases ' + inr(pur) + ' against sales ' + inr(rev) + '. This holds only where stock has been built up: opening stock ' + inr(r.openStock || 0) + ', closing stock ' + inr(r.closeStock || 0) + '.');
+    if (trade && rev > 0 && r.gp < 0) add('err', 'Gross loss — ' + lb, 'Cost of goods sold ' + inr(cogs) + ' is more than sales ' + inr(rev) + '. Check purchases, direct expenses and closing stock.');
+    if (trade && r.closeStock > avail + 0.5) add('err', 'Closing stock is more than the goods available — ' + lb, 'Closing stock ' + inr(r.closeStock) + ' against opening stock, purchases and direct expenses of ' + inr(avail) + '.');
+    else if (trade && cogs > 0 && r.closeStock > cogs / f * 0.5) add('warn', 'Closing stock is more than six months of consumption — ' + lb, 'Closing stock ' + inr(r.closeStock) + ' against cost of goods sold ' + inr(cogs) + '.');
+    if (rev > 0 && r.debtors > rev / f) add('warn', 'Receivables exceed a full year of sales — ' + lb, 'Receivables ' + inr(r.debtors) + ' against sales ' + inr(rev) + '.');
+    if (pur > 0 && r.creditors > pur / f) add('warn', 'Creditors exceed a full year of purchases — ' + lb, 'Creditors ' + inr(r.creditors) + ' against purchases ' + inr(pur) + '.');
+    if (pur <= 0 && r.creditors > 0 && trade) add('warn', 'Creditors without purchases — ' + lb, 'Sundry creditors ' + inr(r.creditors) + ' stand though no purchases are entered.');
+    if (rev <= 0 && r.debtors > 0 && !p) add('info', 'Receivables without sales — ' + lb, 'Receivables ' + inr(r.debtors) + ' stand though no sales are entered.');
+    if (rev > 0 && r.cash > rev / f / 6) add('warn', 'Cash in hand is high — ' + lb, 'Cash ' + inr(r.cash) + ' is more than two months of sales (' + inr(rev) + ' for the period).');
+    if (rev > 0) y.lines.filter(l => l.sec === 'indirect' && l.amt > rev).forEach(l => add('warn', l.label + ' exceeds the income — ' + lb, inr(l.amt) + ' against income of ' + inr(rev) + '.'));
+    if (p) y.lines.filter(l => l.amt < 0 && l.sec !== 'bank').forEach(l => add('warn', 'Negative amount — ' + l.label + ' (' + lb + ')', inr(l.amt) + '. A contra balance usually belongs on the other side.'));
+    if (p && f === 1 && trade && rev > 0 && p.r.revenue > 0) { const g1 = p.r.gp / p.r.revenue * 100, g2 = r.gp / rev * 100; if (Math.abs(g2 - g1) > 5) add('warn', 'Gross profit ratio moves sharply — ' + lb, g1.toFixed(1) + '% in ' + p.label + ', ' + g2.toFixed(1) + '% in ' + y.label + '.');
+      if (rev < p.r.revenue) add('warn', 'Sales fall — ' + lb, inr(p.r.revenue) + ' in ' + p.label + ', ' + inr(rev) + ' in ' + y.label + '.'); }
+    if (p && f === 1 && r.capitalTotal > 0 && r.draw > Math.max(0, r.npBefore) + (r.capOpen || 0) * 0.5 && r.draw > 0 && nat !== 'A') add('warn', 'Drawings are heavy — ' + lb, 'Drawings ' + inr(r.draw) + ' against profit of ' + inr(r.npBefore) + '.'); });
+  return out; }
 function audit(c, B) {
-  const out = [], add = (sev, t, d) => out.push({ sev, t: ieWord(t, c), d: ieWord(d, c) }), y = B.Y[0], r = y.r, L = y.lines, has = k => sum(L.filter(l => l.key === k).map(l => l.amt)), st = statusOf(c), ind = getInd(c), nat = natureOf(c);
+  const out = [], add = (sev, t, d) => out.push({ sev, t: ieWord(t, c), d: ieWord(d, c) }), y = B.Y[0]; B.Y.forEach((yy, i) => { if (!i || !yy.typed) return; const pv = B.Y[i - 1], big = []; yy.lines.filter(l => l.src === 'typed' && /^(sales|income|direct|indirect|purchases)$/.test(l.sec)).forEach(l => { const p = pv.lines.find(x => x.id === l.id); if (p && p.amt > 0 && (l.amt < p.amt * 0.7 || l.amt > p.amt * 1.5)) big.push(l.label + ' ' + inr(p.amt) + ' to ' + inr(l.amt)); }); add('info', 'Typed figures in ' + yy.label, yy.typed + (yy.typed === 1 ? ' figure was' : ' figures were') + ' typed over the calculated ones on Books; the bank balance was rebalanced.'); if (false) add('warn', 'Net profit falls in ' + yy.label + ' after the typed figures', inr(pv.r.np) + ' in ' + pv.label + ', ' + inr(yy.r.np) + ' in ' + yy.label + '. A lender will ask why.'); if (big.length) add('warn', 'Typed figures move sharply in ' + yy.label, big.slice(0, 4).join('; ') + '.'); }); if (natureOf(c) !== 'A' && B.Y.some(q => q.typed)) B.Y.forEach((yy, i) => { if (i && (yy.typed || B.Y[i - 1].typed) && yy.r.np < B.Y[i - 1].r.np) add('warn', 'Net profit falls in ' + yy.label + ' (typed figures)', inr(B.Y[i - 1].r.np) + ' in ' + B.Y[i - 1].label + ', ' + inr(yy.r.np) + ' in ' + yy.label + '. A lender will ask why.'); }); entryChecks(c, B).forEach(x => add(x[0], x[1], x[2])); const _y0 = 0, r = y.r, L = y.lines, has = k => sum(L.filter(l => l.key === k).map(l => l.amt)), st = statusOf(c), ind = getInd(c), nat = natureOf(c);
   B.Y.forEach(yy => { if (Math.abs(yy.r.diff) >= 0.01) add('err', 'Balance Sheet does not tally — ' + yy.label, 'Liabilities ' + inr(yy.r.liab, 1) + ' vs Assets ' + inr(yy.r.assets, 1) + '; difference ' + inr(yy.r.diff, 1) + '.'); });
   if (B.Y.every(yy => Math.abs(yy.r.diff) < 0.01)) add('ok', 'Balance Sheet tallies in all ' + B.Y.length + ' year(s)', 'Liabilities equal Assets to the rupee from ' + B.Y[0].label + ' to ' + B.Y[B.Y.length - 1].label + '.');
   B.Y.forEach(yy => { if (yy.r.cash < 0) add('err', 'Negative cash in hand — ' + yy.label, 'Cash ' + inr(yy.r.cash) + '. Check unrecorded receipts or drawings.');
