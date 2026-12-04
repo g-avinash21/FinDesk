@@ -1,0 +1,6 @@
+_test/
+*.xlsx
+*.pdf
+FinSuite_Export.txt
+Thumbs.db
+.claude/

@@ -54,7 +54,7 @@ table{border-collapse:collapse;width:100%}
 body{background:var(--canvas);color:var(--fg);font:14px/1.5 Inter,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;font-feature-settings:"cv11","ss03";letter-spacing:-.006em;min-width:0}
 h1,h2,h3,h4{font-family:Inter,"Segoe UI",system-ui,sans-serif;letter-spacing:-.01em}.wm{font-family:Inter,"Segoe UI",sans-serif}:focus-visible{outline:2px solid var(--fg);outline-offset:2px;border-radius:6px}::selection{background:var(--ring)}
 .tb{position:sticky;top:0;z-index:30;height:var(--h);display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:16px;padding:0 20px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid var(--hair)}
-.tb-l{display:flex;align-items:center;gap:8px;min-width:0}.wm{font-weight:700;letter-spacing:-.02em}.sep{color:var(--faint)}.fy{font-size:12px;color:var(--mute);white-space:nowrap}
+.tb-l{display:flex;align-items:center;gap:8px;min-width:0}.wm{font-weight:700;letter-spacing:-.02em;border:0;background:none;padding:0;cursor:pointer;font-size:14px;color:var(--fg)}.home{max-width:980px;margin:28px auto 0}.home h1{font-size:26px;font-weight:650;letter-spacing:-.02em;margin-bottom:4px}.home .hint{margin-bottom:18px}.home .nm{font-weight:600;font-size:14px;text-decoration:none;color:var(--fg)}.home .nm:hover{text-decoration:underline}.home td{padding:12px 10px}.home td.ra{text-align:right}.sep{color:var(--faint)}.fy{font-size:12px;color:var(--mute);white-space:nowrap}
 .tb .clsel{height:30px;border:0;background:transparent;font-weight:600;padding:0 6px;max-width:300px;border-radius:6px;cursor:pointer}.tb .clsel:hover{background:var(--soft)}
 .tb-c{display:flex;align-items:center;gap:2px;justify-content:safe center;overflow-x:auto;scrollbar-width:none}
 .tb-c button{display:inline-flex;align-items:center;gap:4px;border:0;background:none;height:30px;padding:0 11px;border-radius:7px;color:var(--mute);font-weight:500;font-size:13.5px;cursor:pointer;white-space:nowrap;transition:background .13s var(--ease),color .13s var(--ease)}
@@ -1240,7 +1240,7 @@ function postDoc(c, d) {
 <script>/* FinSuite UI: state, shell, Setup, Data Intake, Financials, Audit */
 'use strict';
 const LS = 'finsuite.v1';
-let DB = { clients: [], cur: null }, B = null, UI = { tab: 'fin', fin: 'stmt', cma: 'assum', yr: 0, unit: 'r', msg: '', log: [], page: 0, catF: '' };
+let DB = { clients: [], cur: null }, B = null, UI = { tab: 'home', fin: 'stmt', cma: 'assum', yr: 0, unit: 'r', msg: '', log: [], page: 0, catF: '' };
 const C = () => DB.clients.find(c => c.id === DB.cur);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
 const fmt = x => { if (x == null || isNaN(x)) return ''; if (UI.unit === 'l' && UI.tab !== 'fin') return (x / 1e5).toFixed(2); const v = Math.round(x); return v === 0 ? '-' : inr(v); };
@@ -1260,7 +1260,7 @@ const inp = (path, o) => { o = o || {}; const v = getPath(C(), path); return '<i
 const fld2 = (label, html, hint) => '<label class="f"><span>' + label + '</span>' + html + (hint ? '<small>' + hint + '</small>' : '') + '</label>';
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '4 Dec 2026, 1:58 PM'; // shown in the footer; change when the app is updated
+const BUILD = '4 Dec 2026, 2:00 PM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1]];
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
 const custLib = () => { try { return JSON.parse(localStorage.getItem('finsuite.heads') || '[]'); } catch (e) { return []; } };
@@ -1299,18 +1299,23 @@ function refresh() {
   if (UI.yr >= B.Y.length) UI.yr = 0;
   const errs = B.audit.filter(a => a.sev === 'err').length, warns = B.audit.filter(a => a.sev === 'warn').length;
   const tabs = [['setup', 'Setup'], ['data', 'Data Intake'], ['fin', 'Financials'], ['cma', 'CMA'], ['dpr', 'Project Report'], ['audit', 'Audit' + (errs + warns ? ' <span class="pill ' + (errs ? 'err' : 'warn') + '">' + (errs + warns) + '</span>' : ' <span class="pill ok">clear</span>')]];
-  const n = errs + warns, name = k => ({ setup: 'Client details', data: 'Data intake', fin: 'Financials', cma: 'CMA', dpr: 'Project report', audit: 'Checks' })[k];
+  const n = errs + warns, name = k => ({ home: 'Home', setup: 'Client details', data: 'Data intake', fin: 'Financials', cma: 'CMA', dpr: 'Project report', audit: 'Checks' })[k];
   const ic = p => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>', dark = document.documentElement.dataset.theme === 'dark';
   const FT = [['stmt', 'Statements'], ['books', 'Books'], ['loans', 'Loans'], ['sched', 'Bank & parties']];
   const mi = (k, extra) => '<button data-act="tab" data-arg="' + k + '"' + (UI.tab === k ? ' class="on"' : '') + '>' + name(k) + (extra || '') + '</button>';
-  let h = '<header class="tb no-print"><div class="tb-l"><span class="wm">FinSuite</span><span class="sep">/</span><select data-chg="selClient" class="clsel" title="Switch client">' + DB.clients.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><span class="fy">FY ' + esc(c.fy) + '</span></div>' +
+  const wm = '<button class="wm" data-act="tab" data-arg="home" title="Home: all clients">FinSuite</button>';
+  let h = UI.tab === 'home' ? '<header class="tb no-print"><div class="tb-l">' + wm + '</div><nav class="tb-c"></nav><div class="tb-r"><button class="btn" data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button><button class="btn pri" data-act="newClient">New client</button></div></header><div class="wrap narrow">' : '<header class="tb no-print"><div class="tb-l">' + wm + '<span class="sep">/</span><select data-chg="selClient" class="clsel" title="Switch client">' + DB.clients.map(x => '<option value="' + x.id + '"' + (x.id === c.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select><span class="fy">FY ' + esc(c.fy) + '</span></div>' +
     '<nav class="tb-c">' + (UI.tab === 'fin' ? FT.map(([k, t]) => '<button data-act="fin" data-arg="' + k + '"' + (UI.fin === k ? ' class="on"' : '') + '>' + t + '</button>').join('') : '<button data-act="tab" data-arg="fin">' + ic('<path d="M15 6l-6 6 6 6"/>') + 'Financials</button><span class="here">' + name(UI.tab) + '</span>') + '</nav>' +
     '<div class="tb-r"><button class="st ' + (errs ? 'bad' : n ? 'wn' : 'ok') + '" data-act="tab" data-arg="audit" title="Cross-statement checks"><i></i>' + (n ? n + (n === 1 ? ' check' : ' checks') : 'Tallied') + '</button>' +
-    '<details class="more"><summary>More</summary><div class="menu">' + mi('setup') + mi('data') + '<hr>' + mi('cma') + mi('dpr') + mi('audit') + '<hr><button data-act="newClient">New client</button><button data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button></div></details>' +
+    '<details class="more"><summary>More</summary><div class="menu">' + mi('home', ' — all clients') + '<hr>' + mi('setup') + mi('data') + '<hr>' + mi('cma') + mi('dpr') + mi('audit') + '<hr><button data-act="newClient">New client</button><button data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button></div></details>' +
     '<button class="btn" data-act="excel">Excel</button><button class="btn pri" data-act="print">Print</button></div></header><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">';
   if (UI.msg) { h += '<div class="flash no-print">' + esc(UI.msg) + ' <button class="lnk" data-act="clearMsg">dismiss</button></div>'; }
-  h += '<main>' + ({ setup: vSetup, data: vData, fin: vFin, cma: vCma, dpr: vDpr, audit: vAudit })[UI.tab](c) + '</main><footer class="ft no-print">Concept by Avinash G<span>·</span>Last updated ' + BUILD + '</footer></div>';
+  h += '<main>' + ({ home: vHome, setup: vSetup, data: vData, fin: vFin, cma: vCma, dpr: vDpr, audit: vAudit })[UI.tab](c) + '</main><footer class="ft no-print">Concept by Avinash G<span>·</span>Last updated ' + BUILD + '</footer></div>';
   document.getElementById('app').innerHTML = h; window.scrollTo(0, sy);
+}
+function vHome() {
+  const cur = C(), rows = DB.clients.map(c => '<tr><td><button class="lnk nm" data-act="openClient" data-arg="' + c.id + '">' + esc(c.name || 'Untitled client') + '</button>' + (c.sampleNo ? '<span class="badge">Sample</span>' : '') + '</td><td>' + esc(STATUSES[statusOf(c)] || '') + '</td><td>' + esc(c.activity || '') + '</td><td class="num">' + esc(c.fy || '') + '</td><td class="ra"><button class="btn' + (c.id === cur.id ? ' pri' : '') + '" data-act="openClient" data-arg="' + c.id + '">Open</button></td></tr>').join('');
+  return '<div class="home"><h1>Clients</h1><p class="hint">' + DB.clients.length + (DB.clients.length === 1 ? ' client' : ' clients') + ' saved in this browser. Open one to see its financial statements, or start a new client.</p><div class="panel"><table class="g"><tr><th>Name</th><th>Constitution</th><th>Activity</th><th class="num">Financial year</th><th></th></tr>' + rows + '</table></div><p><button class="btn pri" data-act="newClient">New client</button></p></div>';
 }
 const hdr = (c, title) => '<div class="sh-head"><div class="nm">' + esc(c.name) + '</div>' + (c.address ? '<div>' + esc(c.address) + '</div>' : '') + '<div class="idl">' + [c.pan ? 'PAN: ' + esc(c.pan) : '', 'Status: ' + STATUSES[statusOf(c)], 'F.Y. ' + c.fy + ' (A.Y. ' + fyLabel(c.fy, 1) + ')'].filter(Boolean).join(' &nbsp;·&nbsp; ') + '</div><div class="ttl">' + title + '</div></div>';
 
@@ -1520,7 +1525,7 @@ function vAudit(c) {
 const ACT = {
   theme: () => { const d = document.documentElement, t = d.dataset.theme === 'dark' ? 'light' : 'dark'; d.dataset.theme = t; try { localStorage.setItem('finsuite.theme', t); } catch (e) { } },
   tab: a => { UI.tab = a; }, showProj: () => { const o = UI.showProj || (B.Y[UI.yr] && B.Y[UI.yr].kind === 'Projected'); UI.showProj = !o; if (o && B.Y[UI.yr].kind === 'Projected') UI.yr = 0; }, fin: a => { UI.fin = a; }, cma: a => { UI.cma = a; }, yr: a => { UI.yr = +a; }, unit: a => { UI.unit = a; }, part: a => { UI.part = +a; }, reroll: () => { const A = C().assum; A.seed = (+A.seed || 0) + 1; UI.msg = 'Projected figures regenerated (variation set ' + A.seed + ').'; }, clearMsg: () => { UI.msg = ''; },
-  selClient: v => { DB.cur = v; UI.yr = 0; UI.log = []; }, newClient: () => { const c = newClient(); DB.clients.push(c); DB.cur = c.id; UI.tab = 'setup'; },
+  selClient: v => { DB.cur = v; UI.yr = 0; UI.log = []; }, openClient: v => { DB.cur = v; UI.yr = 0; UI.log = []; UI.tab = 'fin'; UI.fin = 'stmt'; }, newClient: () => { const c = newClient(); DB.clients.push(c); DB.cur = c.id; UI.tab = 'setup'; },
   delClient: () => { if (!confirm('Delete "' + C().name + '" from this browser? This cannot be undone unless you have a backup.')) return; DB.clients = DB.clients.filter(c => c.id !== DB.cur); if (!DB.clients.length) DB.clients.push(sample(1)); DB.cur = DB.clients[0].id; },
   sample: a => { const c = sample(+a); DB.clients = DB.clients.filter(x => x.sampleNo !== +a); DB.clients.push(c); DB.cur = c.id; UI.tab = 'fin'; UI.fin = 'stmt'; UI.yr = 0; },
   backup: () => dl(new Blob([JSON.stringify({ finsuite: 1, client: C() }, null, 1)], { type: 'application/json' }), slug(C().name) + '_finsuite.json'),

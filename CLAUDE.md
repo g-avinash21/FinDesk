@@ -1,0 +1,26 @@
+# FinSuite: working rules
+
+Offline HTML/JavaScript workbench for Indian financial statements, CMA data and bank project reports. Plain classic scripts sharing globals; no build tools, no framework, no network calls.
+
+## Rules that must not be broken
+
+1. No income-tax computation anywhere (no slabs, advance tax or interest). Books items such as depreciation rates and Section 40(b) limits are fine.
+2. Output (screen statements, PDF, Excel) is black and white, two-sided four-column format, without "To" / "By" prefixes and without any signatory or certification block.
+3. Never invent names of banks, parties or ledgers.
+4. Every Balance Sheet tallies in every year; every exported Excel figure matches the screen.
+5. Heads with a nil or blank amount do not appear in the output.
+6. "Concept by Avinash G · Last updated" shows only in the app, never in print or Excel.
+7. Fully offline: bundle any new resource under `lib/`.
+
+## Layout
+
+- `js/core.js` engine: `compute`, `projectYear`, `buildYears`, `agg`, `dscrSet`, `audit`. The bank balance is the balancing figure in projected years.
+- `js/ui.js` screens and `stmtModel` (the single source for statement rows, used by screen and Excel).
+- `js/excel.js` workbook export; `js/reports.js` CMA and project report; `js/credit.js` loans and schemes; `js/ingest.js` document parsers.
+- The app opens on Home (client list); Financials is the main screen, everything else sits under "More".
+
+## After every change
+
+- Update the `BUILD` constant in `js/ui.js` (the "Last updated" stamp).
+- Run `powershell -File build.ps1` to regenerate `FinSuite.html`.
+- Check all three sample clients on every screen, and re-verify the Excel export against the screen when the engine, `stmtModel` or `excel.js` changes.

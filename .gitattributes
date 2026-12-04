@@ -1,0 +1,4 @@
+* text=auto
+FinSuite.html -diff
+lib/** -diff
+*.woff2 binary
