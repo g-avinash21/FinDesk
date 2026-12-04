@@ -389,9 +389,7 @@ function synth(c) {
   const bankLine = { id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: bankLock ? +ov.bank : R(tot * 0.011 * J('bank', .7, 1.4) + 12000), src: bankLock ? (so.bank || 'manual') : 'plug', lock: bankLock };
   lines.push(bankLine);
   const y = { label: c.fy, kind: c.baseKind || 'Estimated', idx: 0, lines, fa, cap: { open: 0, add: +a.capAdd || 0, draw: 0 }, partners: [], squeezed, gpUp, synth: 1 };
-  { // the few rupees lost to rounding (loan interest is not a round figure) go into purchases, or the last expense head, so the amount asked for is met
-    const t0 = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), d = Math.round((npRs != null ? npRs : npT) - t0.npBefore), pu = lines.find(l => l.key === 'purch' && !('purch' in ov) && l.amt > 100), hd = pu || lines.filter(l => l.sec === 'indirect' && !l.lock && !(l.key in ov) && !/^int:/.test(l.key) && l.amt > 100).pop();
-    if (d && Math.abs(d) <= 20 && hd) hd.amt = r2(hd.amt - d); }
+  /* every generated head stays in tens; loan interest is exact as per the repayment schedule, so net profit is the result and may differ from the target by a few rupees */
   const r = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), np = r.npBefore; let add = +a.capAdd || 0;
   const dp = (blank(a.drawPct) ? 55 : +a.drawPct) / 100, otherLiab = r.secured + r.unsecured + r.curLiab;
   let draw = nat === 'A' ? 0 : 'draw' in ov ? +ov.draw : Math.round(Math.max(0, np) * dp * J('draw', .92, 1.08) / 100) * 100;
