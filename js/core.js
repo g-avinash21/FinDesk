@@ -546,6 +546,12 @@ function buildYears(c, tw) {
   b.r = compute(b, c); const Y = [b];
   for (let k = 1; k <= n; k++) Y.push(projectYear(c, Y[k - 1], k, sch, tw));
   const pm = provMonthsOf(c); let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
+  // provisional period: figures typed from the actual books replace the calculated ones (only when the switch is on); the bank balance then balances
+  if (part && A.provEdit && A.provOv && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { let ch = 0;
+    part.lines.forEach(l => { const v = A.provOv[l.id]; if (blank(v) || l.src === 'plug' || l.key === 'odAuto' || l.sec === 'openStock') return; part.calc = part.calc || {}; part.calc[l.id] = l.amt; l.amt = r2(+v || 0); l.src = 'actual'; ch++; });
+    if (ch) { const bl = part.lines.find(l => l.sec === 'bank' && l.src === 'plug'), oi = part.lines.findIndex(l => l.key === 'odAuto'); if (oi >= 0) part.lines.splice(oi, 1);
+      if (bl) { bl.amt = 0; const g0 = compute(part, c), gap = r2(g0.liab - g0.assets); if (gap >= 0) bl.amt = gap; else part.lines.push({ id: 'odAuto', key: 'odAuto', sec: 'secured', label: 'Bank OD / CC (projected requirement)', amt: -gap, src: 'plug', lk: 'OD' }); }
+      part.r = compute(part, c); } }
   // provisional period: the bank balance is taken as per the passbook when it is entered; the difference is capital introduced or drawings
   if (part && !blank(A.provBank) && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { const bl = part.lines.find(l => l.sec === 'bank' && l.src === 'plug'), od = part.lines.find(l => l.key === 'odAuto');
     if (bl) { const d = r2((+A.provBank || 0) - (bl.amt - (od ? od.amt : 0))); if (od) part.lines.splice(part.lines.indexOf(od), 1); bl.amt = r2(+A.provBank || 0); bl.src = 'passbook';
