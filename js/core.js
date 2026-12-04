@@ -291,7 +291,10 @@ function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' ? +npAsk(c)
 const bandOn = c => natureOf(c) !== 'A' && statusOf(c) === 'proprietorship';
 function npTarget(c) { const s = c.synth || {}, ask = npAsk(c), ind = getInd(c); if (!bandOn(c)) return ask === '' ? ind.np : Math.round(ask * 100) / 100; const [lo, hi] = npBand(c), v = ask === '' ? lo + (Math.max(lo, Math.min(hi, NP_MAX)) - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : ask; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
 // provisional = 1 April up to the last completed month-end (4 Dec 2026 -> 30 Nov 2026 = 8 months), unless the user fixes the months
-function provMonthsOf(c) { const A = c.assum || {}; if (!blank(A.provMonths)) return +A.provMonths || 12; const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
+// months of the provisional year that are complete today (1 to 12); 12 when that year is over or has not begun
+function provDone(c) { const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
+function provOpts(c) { const n = provDone(c), o = []; for (let k = 1; k <= n; k++) o.push(k); return o; }
+function provMonthsOf(c) { const A = c.assum || {}, d = provDone(c); return blank(A.provMonths) ? d : Math.min(d, Math.max(1, Math.round(+A.provMonths) || d)); } // only completed months can be chosen
 function indHeads(ind, s) {
   if (s.rz && s.rz.on) return (s.rz.exp || []).map(l => rzHead(ind, l));  if (s.priorHeads && s.priorHeads.length) return s.priorHeads.map(h => ({ key: h.key || 'p_' + slug(h.label), label: h.label, w: Math.max(1, +h.amt || 1), src: 'prior' }));
   const heads = BASE_EXP.map(([label, w, key]) => ({ key: key || 'x_' + slug(label), label, w: key && ind.w[key] != null ? ind.w[key] : w, src: 'industry' }));
