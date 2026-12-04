@@ -133,6 +133,9 @@ function rawNature(c) { // structural signals from the books themselves
   return 'T';
 }
 /* an association keeps an Income & Expenditure Account: it has a surplus or a deficit, not a net profit or loss */
+/* rounding goes by the nature of the item: an estimate is kept in tens; a tax or statutory due is worked on a base at a rate and is carried to the rupee (like depreciation and loans) */
+const EXACT_RE = /\b(gst|igst|cgst|sgst|tds|tcs|vat|duty|duties|cess|epf|pf|esi|provident fund|income.?tax|provision for tax|advance tax)\b|electronic (cash|credit) ledger|input tax credit/i;
+function exactItem(l) { return /^(gstPay|tdsPay|taxProv|itcUn|tds|ecl|ecrl)$/.test(l.key || '') || EXACT_RE.test(l.label || ''); }
 function ieWord(s, c) { c = c || (typeof C === 'function' ? C() : null); if (!c || typeof s !== 'string' || natureOf(c) !== 'A') return s; return s.replace(/Net Profit|Net profit/g, 'Surplus').replace(/net profit/g, 'surplus').replace(/Net Loss|Net loss/g, 'Deficit').replace(/net loss/g, 'deficit'); }
 function natureOf(c) {
   if (c.natureOv) return c.natureOv;
@@ -322,7 +325,7 @@ function synth(c) {
   const lines = [];
   // generated amounts are multiples of 10 (or the rounding chosen for the client); figures typed by the user and calculated interest / depreciation stay exact
   const u = [1, 10, 100, 1000].indexOf(+(c.assum || {}).round) >= 0 ? +c.assum.round : 10, R = x => Math.round((+x || 0) / u) * u;
-  const put = (key, sec, label, amt, src, ex) => { const lock = key in ov, v = lock ? +ov[key] : ex && ex.anchor ? Math.round(+amt || 0) : R(amt); lines.push(Object.assign({ id: key, key, sec, label, amt: v, src: lock ? (so[key] || src) : src, lock }, ex || {})); return v; };
+  const put = (key, sec, label, amt, src, ex) => { const lock = key in ov, v = lock ? +ov[key] : (ex && ex.anchor) || exactItem({ key, label }) ? Math.round(+amt || 0) : R(amt); lines.push(Object.assign({ id: key, key, sec, label, amt: v, src: lock ? (so[key] || src) : src, lock }, ex || {})); return v; };
   const rev = +a.sales || 0, svc = IE ? 0 : +a.service || 0, tot = rev + svc;
   if (IE) put('svc', 'income', ind.rec || K.svc[1], rev, so.sales || 'anchor', { anchor: 'sales' }); else put('sales', 'sales', 'Sales', rev, so.sales || 'anchor', { anchor: 'sales' });
   if (svc) put('svc2', 'income', K.svc2[1], svc, 'anchor', { anchor: 'service' });
@@ -467,7 +470,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
   const amp = isProv ? 0.3 : 0.55, eJ = l => l.fix || l.lock ? eg : (1 + (isProv ? Math.max(-0.08, Math.min(0.08, xg * (1 + jit(l.id, amp)))) : xg * (1 + jit(l.id, amp)))) * ef, sJ = l => sf * (1 + jit(l.id, 0.012));
   const y = { label: fyLabel(c.fy, k), kind: A.prov && k === 1 ? 'Provisional' : 'Projected', idx: k, lines: [], fa: [], cap: {}, partners: [] };
   const linked = new Set(c.loans.filter(l => l.link && k >= (+l.fromYear || 0)).map(l => l.link));
-  const cp = (l, amt, flow) => y.lines.push(Object.assign({}, l, { amt: rn(amt * (flow ? fr : 1)), src: 'proj', lock: false, fix: !!(l.fix || l.lock) }));
+  const cp = (l, amt, flow) => y.lines.push(Object.assign({}, l, { amt: exactItem(l) ? Math.round(amt * (flow ? fr : 1)) : rn(amt * (flow ? fr : 1)), src: 'proj', lock: false, fix: !!(l.fix || l.lock) }));
   const pPur = [], pDeb = [], pCred = [], pBank = [], cust = [];
   for (const l of prev.lines) {
     if (l.auto || linked.has(l.id)) continue;
@@ -480,7 +483,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
       case 'purchases': pPur.push(l); break;
       case 'openStock': case 'closeStock': break;
       case 'debtors': pDeb.push(l); break;
-      case 'curLiab': if (l.key === 'creditors') pCred.push(l); else cp(l, l.amt); break;
+      case 'curLiab': if (l.key === 'creditors') pCred.push(l); else cp(l, l.key === 'gstPay' || /\bgst\b/i.test(l.label || '') ? l.amt * sf : l.amt); break; /* GST payable follows the turnover */
       case 'secured': if (l.key !== 'odAuto') cp(l, l.amt); break;
       case 'cash': cp(l, l.amt * (1 + g * (1 + jit(l.id, 0.4)))); break;
       case 'bank': pBank.push(l); break;
