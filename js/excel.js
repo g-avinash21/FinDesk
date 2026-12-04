@@ -213,8 +213,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
       if (FP) { te += 1; put(ws, 'A' + te, 'SHA-256 fingerprint of the figures', { box: 'all' }); const cl = put(ws, 'B' + te, FP, { box: 'all' }); cl.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' }; ws.mergeCells(te, 2, te, Math.max(2, Math.min(6, B.Y.length + 1))); ws.getRow(te).height = 30; te++; put(ws, 'A' + te, 'It is worked out from the year-wise figures of this export; the same figures always give the same fingerprint, and any change in a figure changes it.', { it: 1 }); te++; }
       te += 1; ws.mergeCells(te, 1, te, 2); put(ws, 'A' + te, 'This sheet is a working note for the preparer. It is not part of the statements and is not printed in the PDF.', { it: 1 }); } }
   if (!full) wb.eachSheet(ws => { if (!/^(Profit & Loss|Income & Expenditure|Balance Sheet|Annexures|Schedules|Trail|P&L |I&E |BS )/.test(ws.name)) ws.state = 'hidden'; });
-  const buf = await wb.xlsx.writeBuffer(), fh = await sha256hex(buf);
-  if (fh && typeof UI !== 'undefined') { UI.msg = 'Excel saved. SHA-256 of the file: ' + fh + (FP ? ' · fingerprint of the figures (also on the Trail sheet): ' + FP.slice(0, 16) + '…' : ''); try { refresh(); } catch (e) { } }
+  const buf = await wb.xlsx.writeBuffer();
   dl(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), slug(c.name) + '_' + c.fy + '.xlsx');
   return buf;
 }

@@ -129,7 +129,7 @@ input.bare{height:auto;border-color:transparent;background:transparent;padding:1
 .ch{width:100%;max-width:640px;display:block;margin:4px auto}.ch text{font:10px Inter,"Segoe UI",Arial,sans-serif;fill:#000}
 pre{white-space:pre-wrap;font-size:11px}
 @media(max-width:900px){.cols,.two{grid-template-columns:1fr}}
-/* page margin 0 stops the browser printing its own date, title, address and page number; the margin is given by the sheet padding instead */
+/* page margin 0 and the empty page-margin boxes stop the browser printing its own date, title, address and page number, also on printers that force a margin; the margin is given by the sheet padding instead */
 /* From Uiverse.io by Yaya12085 - https://uiverse.io/Yaya12085/grumpy-fox-39
    MIT License, Copyright (c) Yaya12085 (Yaya Mohamed)
    Adapted: class names scoped (wcard / wc-*), colours taken from this app's theme, used as the warning shown at a head. */
@@ -142,8 +142,8 @@ pre{white-space:pre-wrap;font-size:11px}
 .wc-do,.wc-no{display:inline-flex;padding:.5rem 1rem;font:inherit;font-size:.95rem;line-height:1.5rem;font-weight:500;justify-content:center;width:100%;border-radius:.375rem;cursor:pointer;box-shadow:0 1px 2px 0 rgba(0,0,0,.05)}
 .wc-do{background:var(--fg);color:var(--surface);border:1px solid transparent}.wc-no{background:var(--surface);color:var(--fg2);border:1px solid var(--hair2)}.wc-do+.wc-no{margin-top:.6rem}
 .wmk{display:inline-grid;place-items:center;width:17px;height:17px;margin-left:5px;padding:0;border-radius:50%;border:1px solid var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn);font-size:11px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle}
-@page{size:A4 portrait;margin:0}
-@page land{size:A4 landscape;margin:0}
+@page{size:A4 portrait;margin:0;@top-left{content:""}@top-center{content:""}@top-right{content:""}@bottom-left{content:""}@bottom-center{content:""}@bottom-right{content:""}}
+@page land{size:A4 landscape;margin:0;@top-left{content:""}@top-center{content:""}@top-right{content:""}@bottom-left{content:""}@bottom-center{content:""}@bottom-right{content:""}}
 @media print{
  body{background:#fff}
  .no-print,.badge,.flash{display:none!important}
@@ -151,9 +151,12 @@ pre{white-space:pre-wrap;font-size:11px}
  .sheet{border:0;padding:14mm 12mm;margin:0;max-width:none;page-break-after:always;break-after:page;-webkit-box-decoration-break:clone;box-decoration-break:clone}
  .sheet:last-child{page-break-after:auto;break-after:auto}
  .sheet.wide,.sheet.anx{page:land;padding:12mm}.sheet{overflow:visible}.schb,.M tr.tot{break-inside:avoid;page-break-inside:avoid}.sh-head{break-after:avoid;page-break-after:avoid}thead{display:table-header-group}
- .cover{padding:70mm 14mm 0;min-height:0;height:290mm;box-sizing:border-box}
+ .cover{padding:70mm 14mm 0;min-height:0;height:calc(100vh - 2px);box-sizing:border-box;break-inside:avoid;page-break-inside:avoid}
  .ed{border:0}input.bare,.sheet input,.sheet select{border:0;background:none;-webkit-appearance:none;appearance:none;padding:0}
- tr{page-break-inside:avoid}h3,h4{page-break-after:avoid}
+ tr{page-break-inside:avoid;break-inside:avoid}h3,h4{page-break-after:avoid;break-after:avoid}
+ /* a table that runs over a page carries at least its last few rows with it, and a group heading stays with the rows under it */
+ .M tr:nth-last-child(-n+4),.T tr:nth-last-child(-n+3){break-before:avoid;page-break-before:avoid}.M tr:has(td.h),.T tr:has(td.h){break-after:avoid;page-break-after:avoid}
+ .sheet.wide .M{font-size:10.5px}.sheet.wide .M td{padding:2px 6px}.sheet.wide .M th{padding:3px 6px}
  *{color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 </style>
