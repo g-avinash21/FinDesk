@@ -23,7 +23,7 @@ Offline HTML/JavaScript workbench for Indian financial statements, CMA data and 
 
 - `js/core.js` engine: `compute`, `projectYear`, `buildYears`, `agg`, `dscrSet`, `audit`. The bank balance is the balancing figure in projected years.
 - `js/ui.js` screens and `stmtModel` (the single source for statement rows, used by screen and Excel).
-- `js/excel.js` workbook export; `js/reports.js` CMA and project report; `js/credit.js` loans and schemes; `js/ingest.js` document parsers.
+- `js/excel.js` workbook export; `js/reports.js` CMA and project report; `js/credit.js` loans and schemes; `js/ingest.js` document parsers; `js/pdf.js` saves the screen straight to a PDF file with pdfmake (`lib/pdfmake.min.js`, `lib/vfs_fonts.js`), no print window.
 - The app opens on Home (client list); Financials is the main screen, everything else sits under "More".
 
 ## After every change

@@ -34,7 +34,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '4 Dec 2026, 8:00 PM'; // shown in the footer; change when the app is updated
+const BUILD = '4 Dec 2026, 8:11 PM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -83,7 +83,7 @@ function refresh() {
     '<nav class="tb-c">' + (UI.tab === 'fin' ? FT.map(([k, t]) => '<button data-act="fin" data-arg="' + k + '"' + (UI.fin === k ? ' class="on"' : '') + '>' + t + '</button>').join('') : '<button data-act="tab" data-arg="fin">' + ic('<path d="M15 6l-6 6 6 6"/>') + 'Financials</button><span class="here">' + name(UI.tab) + '</span>') + '</nav>' +
     '<div class="tb-r">' + (tmode() === 'auto' ? '<button class="st ' + (UI.bridgeOk === false ? 'bad' : UI.bridgeOk ? 'ok' : 'wn') + '" data-act="bridgeOpen" title="Auto mode: ' + (UI.bridgeOk === false ? 'the bridge is not running on this PC' : 'figures can be read from TallyPrime') + '. Click to check the connection."><i></i>Auto · Tally</button>' : '') + '<button class="st ' + (errs ? 'bad' : n ? 'wn' : 'ok') + '" data-act="tab" data-arg="audit" title="Cross-statement checks"><i></i>' + (n ? n + (n === 1 ? ' check' : ' checks') : 'Tallied') + '</button>' +
     '<details class="more"><summary>More</summary><div class="menu">' + mi('home', ' - all clients') + '<hr>' + mi('setup') + mi('data') + '<hr>' + mi('cma') + mi('dpr') + mi('audit') + mi('help') + '<hr><button data-act="excelFull">Excel: full workbook (CMA, DSCR, loans)</button><button data-act="pdfFull">PDF: full report (CMA, DSCR, loans)</button><button data-act="mode">' + (tmode() === 'auto' ? 'Mode: Auto (TallyPrime) - switch to Manual' : 'Mode: Manual - switch to Auto (TallyPrime)') + '</button>' + (tmode() === 'auto' ? '<button data-act="bridgeOpen">TallyPrime Bridge</button>' : '') + '<button data-act="newClient">New client</button><button data-act="theme">' + (dark ? 'Light mode' : 'Dark mode') + '</button></div></details>' +
-    '<button class="btn" data-act="tab" data-arg="help" title="How to use Fin Desk, step by step">Handbook</button><button class="btn" data-act="excel">Excel</button><button class="btn pri" data-act="print">Print</button></div></header><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">';
+    '<button class="btn" data-act="tab" data-arg="help" title="How to use Fin Desk, step by step">Handbook</button><button class="btn" data-act="excel">Excel</button><button class="btn pri" data-act="print" title="Saves what is on this screen as a PDF file">Save PDF</button></div></header><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">';
   if (UI.msg) { h += '<div class="flash no-print">' + esc(UI.msg) + ' <button class="lnk" data-act="clearMsg">dismiss</button></div>'; }
   h += '<main>' + (UI.pdfFull ? vFin(c) + vCma(c) /* the statements followed by the CMA data, for one PDF */ : ({ home: vHome, setup: vSetup, data: vData, fin: vFin, cma: vCma, dpr: vDpr, audit: vAudit, help: vHelp, quick: vQuick })[UI.tab](c)) + '</main><footer class="ft no-print">Concept by Avinash G<span>·</span>Last updated ' + BUILD + '</footer></div>' + (UI.bridge ? vBridge(c) : '') + (UI.sense ? vSense(c) : '');
   document.getElementById('app').innerHTML = h; window.scrollTo(0, sy);
@@ -96,15 +96,15 @@ function vSense(c) { const l = UI.sense, w = senseMap(c)[l], rz = c.synth && c.s
     '<div class="wc-tx"><span class="wc-t">' + esc(l) + '</span><p class="wc-m"><b>' + esc(w[0].charAt(0).toUpperCase() + w[0].slice(1)) + '.</b> ' + esc(w[1]) + '</p></div>' +
     '<div class="wc-ac">' + (tick ? '<button class="wc-do" type="button" data-act="senseUntick">Untick this head</button>' : '') + '<button class="wc-no" type="button" data-act="senseClose">' + (tick ? 'Keep it' : 'Noted, keep it') + '</button></div></div></div>'; }
 // nothing goes out unnoticed with a Balance Sheet that does not tally
-function exportOK() { const bad = B.Y.concat(B.part ? [B.part] : []).filter(y => Math.abs(y.r.diff) >= 0.5); if (!bad.length) return true; return confirm('The Balance Sheet does not tally for ' + bad.map(y => y.label + (y === B.part ? ' (as on date)' : '')).join(', ') + '. Open the checks (top right) to see why.\n\nPrint / export anyway?'); }
-/* ---------- Handbook: instructions inside the app; Print saves it as a PDF ---------- */
+function exportOK() { const bad = B.Y.concat(B.part ? [B.part] : []).filter(y => Math.abs(y.r.diff) >= 0.5); if (!bad.length) return true; return confirm('The Balance Sheet does not tally for ' + bad.map(y => y.label + (y === B.part ? ' (as on date)' : '')).join(', ') + '. Open the checks (top right) to see why.\n\nSave / export anyway?'); }
+/* ---------- Handbook: instructions inside the app; Save PDF saves it as a PDF file ---------- */
 const HANDBOOK = [
   ["Start here: your first client in five steps", [
     "Step 1. On Home, press New client (to prepare statements) or Project report / CMA data: quick start (when a bank paper is needed quickly).",
     "Step 2. Fill the name, constitution, what the business does and the financial year.",
     "Step 3. Give the figures: at the least the turnover and the net profit. The tool builds the rest and you can correct any figure.",
     "Step 4. Look at the chip at the top right. Tallied means all is well; a number means that many points to look at. Click it to read them.",
-    "Step 5. Press Print for a PDF or Excel for a workbook.",
+    "Step 5. Press Save PDF for a PDF file or Excel for a workbook. Both are saved straight to your Downloads folder.",
     "To practise first, open a sample client from Home. Samples cannot be deleted, so nothing can go wrong."]],
   ["1. What Fin Desk does", [
     "Prepares the Profit & Loss Account, Balance Sheet and Annexures of a business for the financial year, a Provisional period and Projected years, and from the same figures the CMA data and the project report for a bank.",
@@ -114,7 +114,7 @@ const HANDBOOK = [
     "Home lists the clients. Click a name to open it. The Fin Desk mark at the top left always brings you back to Home.",
     "An opened client starts on Financials, which has five parts along the top: Statements, Books, Randomizer, Loans and Schedules.",
     "Everything else is under More: Client details, Data intake, CMA, Project report, Checks, the full Excel workbook and the full PDF.",
-    "The top bar also has the client and financial year selectors, the checks chip, Handbook, Excel and Print.",
+    "The top bar also has the client and financial year selectors, the checks chip, Handbook, Excel and Save PDF.",
     "A client opened by mistake and left empty, without a name or a figure, is removed on its own."]],
   ["3. Which document does the bank need", [
     "Project report: tells the business, the loan asked for and the projections in words and figures. Used for a term loan, a new unit, Mudra and PMEGP.",
@@ -181,9 +181,9 @@ const HANDBOOK = [
     "Every figure is read against what gives rise to it: purchases against sales, stock against goods available, receivables against sales, creditors against purchases, an expense against the income, borrowings against the drawing power.",
     "An item shown in one period and not in another (actual, provisional or projected, in any combination) is pointed out: a bank account, deposit, customer, supplier, advance or any income or expense head. It can be genuine, such as a new account opened; keep the basis ready.",
     "A warning does not stop you. It tells you what a bank officer is likely to ask."]],
-  ["16. Print, PDF and Excel", [
-    "Print gives the Profit & Loss Account and Balance Sheet in portrait and the Annexures always in landscape. In the print window choose Save as PDF. The date, page title and web address that browsers add are kept out by the tool.",
-    "Print on the CMA or Project report screen prints that document.",
+  ["16. PDF and Excel", [
+    "Save PDF saves the Profit & Loss Account and Balance Sheet in portrait and the Annexures always in landscape, straight to a PDF file. No print window opens.",
+    "Save PDF on the CMA or Project report screen saves that document. To print on paper, open the saved PDF and print it.",
     "More, then PDF: full report prints the statements and the whole CMA data as one PDF.",
     "Excel gives the three statements with live formulas and a Trail sheet stating every assumption, percentage and generated figure. More, then Excel: full workbook adds CMA, DSCR, ratios and loan sheets.",
     "Buttons, hints and other screen aids never appear in the PDF or the Excel file.",
@@ -215,7 +215,7 @@ const HANDBOOK = [
     "I typed projected figures and the ratios look odd. Clear the typed figures or untick the box to return to the calculated ones."]]
 ];
 function vHelp() {
-  return '<div class="bar no-print"><button class="btn pri" data-act="print">Save handbook as PDF</button> <span class="hint">opens the print window: choose "Save as PDF"</span></div><div class="sheet hb"><div class="sh-head"><div class="ttl" style="font-size:16px">FIN DESK - HANDBOOK</div></div>' +
+  return '<div class="bar no-print"><button class="btn pri" data-act="print">Save handbook as PDF</button></div><div class="sheet hb"><div class="sh-head"><div class="ttl" style="font-size:16px">FIN DESK - HANDBOOK</div></div>' +
     HANDBOOK.map(([t, ps]) => '<h3>' + esc(t) + '</h3><ul style="margin:4px 0 10px 18px;padding:0">' + ps.map(p => '<li style="margin:3px 0">' + esc(p) + '</li>').join('') + '</ul>').join('') + '</div>';
 }
 /* ---------- Quick start: a few plain questions that fill the Randomizer, Loans and Report set-up ---------- */
@@ -615,8 +615,8 @@ const ACT = {
   tallyFetch: async () => { const c = C(), b = UI.bridge || {}, sp = (b.sel || '').split('|'), co = b.sel ? { port: sp[0], name: sp.slice(1).join('|') } : null; if (b.cos && b.cos.length > 1 && !co) { b.msg = 'Choose the company to read.'; return; }
     try { const t = await tallyFetch(c, co); if (!t.led.length) throw new Error('no ledgers returned'); c.docs = (c.docs || []).filter(d => d.type !== 'tally'); c.docs.push({ id: uid(), name: 'TallyPrime live - ' + (t.company ? t.company + ' - ' : '') + t.period, type: 'tally', title: 'Tally - ' + t.led.length + ' ledgers', fields: [F('n', 'Ledgers read', t.led.length, 't')], led: t.led, stock: t.stock }); UI.bridge = null; UI.tab = 'data'; UI.msg = 'Fetched ' + t.led.length + ' ledgers' + (t.company ? ' from ' + t.company : '') + ' for ' + t.period + '. Review and post under Documents read.' + (t.warn ? ' ' + t.warn : ''); }
     catch (e) { const m = 'Could not read from Tally (' + (e.message || e) + '). Check the TallyPrime Bridge, or use the TDL export (Option 1).'; if (UI.bridge) UI.bridge.msg = m; else UI.msg = m; } },
-  pdfFull: () => { if (!exportOK()) return; const keep = { tab: UI.tab, fin: UI.fin, cma: UI.cma }; UI.pdfFull = true; UI.tab = 'fin'; UI.fin = 'stmt'; UI.cma = 'all'; refresh(); try { window.print(); } finally { UI.pdfFull = false; Object.assign(UI, keep); } },
-  print: () => { if (!exportOK()) return; if (UI.tab === 'fin' && UI.fin !== 'stmt') { UI.fin = 'stmt'; refresh(); } window.print(); }, excelFull: () => !exportOK() ? null : exportExcel(C(), B, true).catch(e => { UI.msg = 'Excel export failed: ' + e.message; refresh(); }), provDate: v => { if (!v) return; const c = C(), p = v.split('-').map(Number), y0 = parseInt(c.fy, 10) + 1, last = new Date(p[0], p[1], 0).getDate(), m = (p[0] - y0) * 12 + (p[1] - 1 - 3) + (p[2] >= last ? 1 : 0); c.assum.provMonths = Math.min(12, Math.max(1, m)); UI.part = 1; },
+  pdfFull: () => { if (!exportOK()) return; const keep = { tab: UI.tab, fin: UI.fin, cma: UI.cma }; UI.pdfFull = true; UI.tab = 'fin'; UI.fin = 'stmt'; UI.cma = 'all'; refresh(); savePdf('Full_Report').then(() => { UI.pdfFull = false; Object.assign(UI, keep); refresh(); }); },
+  print: () => { if (!exportOK()) return; if (UI.tab === 'fin' && UI.fin !== 'stmt') { UI.fin = 'stmt'; refresh(); } savePdf(({ fin: 'Statements', cma: 'CMA_Data', dpr: 'Project_Report', help: 'Handbook' })[UI.tab] || ''); }, excelFull: () => !exportOK() ? null : exportExcel(C(), B, true).catch(e => { UI.msg = 'Excel export failed: ' + e.message; refresh(); }), provDate: v => { if (!v) return; const c = C(), p = v.split('-').map(Number), y0 = parseInt(c.fy, 10) + 1, last = new Date(p[0], p[1], 0).getDate(), m = (p[0] - y0) * 12 + (p[1] - 1 - 3) + (p[2] >= last ? 1 : 0); c.assum.provMonths = Math.min(12, Math.max(1, m)); UI.part = 1; },
   excel: () => !exportOK() ? null : exportExcel(C(), B).catch(e => { UI.msg = 'Excel export failed: ' + e.message; refresh(); })
 };
 function dl(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
