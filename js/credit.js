@@ -28,7 +28,7 @@ function meansOfFinance(c, B) {
   if (p.scheme === 'pmegp') { const sp = p.cat === 'special', ru = p.area === 'rural'; mF = mW = sp ? 5 : 10; subPct = sp ? (ru ? 35 : 25) : (ru ? 25 : 15);
     const cap = natureOf(c) === 'S' ? 2000000 : 5000000; if (total > cap) notes.push('Project cost exceeds the PMEGP ceiling of Rs. ' + inr(cap) + ' for this activity; subsidy is computed on the ceiling.'); }
   const wantTL = p.facility !== 'WC', wantWC = p.facility !== 'TL';
-  let tl = wantTL ? R(F * (1 - mF / 100)) : 0, wcl = wantWC ? R(W * (1 - mW / 100)) : 0; const ol = ownLoans(c);
+  const r10 = v => Math.round(v / 10) * 10; /* loan amounts in tens */ let tl = wantTL ? r10(F * (1 - mF / 100)) : 0, wcl = wantWC ? r10(W * (1 - mW / 100)) : 0; const ol = ownLoans(c);
   let other = 0; if (ol.length && !(p.cost && p.cost.length)) { const a = agg(B, 0); tl = R(a.tl); wcl = R(a.od); other = R(a.creditors + a.otherCL + a.unsecured); notes.push('Existing unit: assets and their financing are shown as per the Balance Sheet for ' + a.label + '.'); }
   else if (ol.length) { tl = sum(ol.filter(l => l.kind !== 'OD').map(l => +l.amount)); wcl = sum(ol.filter(l => l.kind === 'OD').map(l => +l.amount)); notes.push('Bank finance is shown as per the loans entered under Financials - Loans.'); }
   let subsidy = 0;

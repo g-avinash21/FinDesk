@@ -620,7 +620,7 @@ function audit(c, B) {
     if (yy.r.capitalTotal < 0) add('err', 'Negative capital — ' + yy.label, 'Closing capital ' + inr(yy.r.capitalTotal) + '. Review drawings or losses.'); });
   if (r.capOpen < 0) add('warn', 'Opening capital is negative', 'Derived opening capital ' + inr(r.capOpen) + '. Lock a realistic opening capital or correct the asset/liability anchors.');
   // later years: interest on term deposits must agree with the deposits held at the start of that year
-  B.Y.forEach((yy, i) => { if (!i) return; const P = B.Y[i - 1].lines, isI = l => l.sec === 'income' && (/^(fdInt|fdAutoInt)$/.test(l.key || '') || (FD_RE.test(l.label || '') && /interest/i.test(l.label || ''))), isD = l => l.sec !== 'income' && l.sec !== 'indirect' && (/^(fd|fdAuto)$/.test(l.key || '') || FD_RE.test(l.label || ''));
+  B.Y.forEach((yy, i) => { if (!i) return; const P = B.Y[i - 1].lines, isI = l => l.sec === 'income' && (/^(fdInt|fdAutoInt)$/.test(l.key || '') || (FD_RE.test(l.label || '') && /interest/i.test(l.label || ''))), isD = l => l.sec !== 'income' && l.sec !== 'indirect' && !/subsid/i.test(l.label || '') && (/^(fd|fdAuto)$/.test(l.key || '') || FD_RE.test(l.label || ''));
     const ii = sum(yy.lines.filter(isI).map(l => l.amt)), dd = sum(P.filter(isD).map(l => l.amt)), rt = dd > 0 ? ii / dd * 100 : 0;
     if (ii > 0 && dd <= 0) add('warn', 'Interest on term deposits without a deposit (' + yy.label + ')', 'Interest of ' + inr(ii) + ' is shown but no term deposit stands at the start of the year.');
     else if (dd > 0 && (rt < 2 || rt > 12)) add('warn', 'Interest on term deposits does not agree with the deposits (' + yy.label + ')', 'Interest ' + inr(ii) + ' on deposits of ' + inr(dd) + ' works out to ' + rt.toFixed(1) + '% a year.'); });
