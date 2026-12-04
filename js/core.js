@@ -241,15 +241,29 @@ function splitFA(total, ind) {
   let acc = 0; const mix = ind.fa || [[0, 1]];
   return mix.map(([bi, sh], i) => { const v = i === mix.length - 1 ? total - acc : Math.round(total * sh / 100) * 100; acc += v; return { name: DEP_BLOCKS[bi][0], rate: DEP_BLOCKS[bi][1], open: v, add1: 0, add2: 0, del: 0 }; }).filter(b => b.open);
 }
+/* ---------- randomizer: only the heads the user ticked, spread at random to land on the target net profit ---------- */
+const RZ_EXP = [['Rent', 9], ['Bank Charges', 0.8], ['Accounting Charges', 1.5], ['Audit Fees', 1.5], ['Advertisement & Sales Promotion', 2.5], ['Commission & Brokerage', 2], ['Professional & Legal Charges', 1.6], ['Office Expenses', 2], ['Postage & Courier', 0.8], ['Vehicle Fuel & Maintenance', 3], ['Freight & Cartage Outward', 2.5], ['Packing Expenses', 1.5], ['Security Charges', 1.5], ['Water Charges', 0.6], ['Computer & Software Maintenance', 1], ['Business Promotion', 1.5], ['Discount Allowed', 1.2], ['Subscription & Membership', 0.5], ['Pooja & Festival Expenses', 0.6]];
+const RZ_DIR = [['Freight & Cartage Inward', 0.55], ['Loading & Unloading Charges', 0.3], ['Wages', 2.2], ['Power & Fuel', 1.2], ['Coolie & Cartage', 0.25], ['Job Work Charges', 1.5]];
+const RZ_INC = ['Interest Received', 'Discount Received', 'Commission Received', 'Miscellaneous Income', 'Rent Received'];
+function rzOptions(c) { const ind = getInd(c), cu = (c.synth.rz && c.synth.rz.custom) || [], uq = a => a.filter((x, i) => x && a.findIndex(y => y.toLowerCase() === x.toLowerCase()) === i);
+  return { exp: uq([].concat(BASE_EXP.map(x => x[0]), (ind.ex || []).map(x => x[0]), RZ_EXP.map(x => x[0]), cu.filter(x => x.sec === 'exp').map(x => x.label))), dir: uq([].concat((ind.dir || []).map(x => x[0]), RZ_DIR.map(x => x[0]), cu.filter(x => x.sec === 'dir').map(x => x.label))), inc: uq(RZ_INC.concat(cu.filter(x => x.sec === 'inc').map(x => x.label))) }; }
+function rzDefault(c) { const ind = getInd(c); return { on: true, exp: [].concat(BASE_EXP.map(x => x[0]), (ind.ex || []).map(x => x[0])), dir: (ind.dir || []).map(x => x[0]), inc: [], custom: [] }; }
+function rzHead(ind, label) { const hit = BASE_EXP.concat(ind.ex || []).find(x => x[0] === label), ex = RZ_EXP.find(x => x[0] === label);
+  return hit ? { key: hit[2] || 'x_' + slug(label), label, w: hit[2] && ind.w[hit[2]] != null ? ind.w[hit[2]] : hit[1], src: 'industry' } : { key: keyOf('indirect', label) || 'x_' + slug(label), label, w: ex ? ex[1] : 2, src: 'industry' }; }
+// net profit is always kept between 8% and 10% of turnover (associations and trusts excepted)
+const NP_MIN = 8, NP_MAX = 10;
+function npTarget(c) { const s = c.synth || {}, a = s.a || {}, ind = getInd(c); if (natureOf(c) === 'A') return blank(a.np) ? ind.np : +a.np; const v = blank(a.np) ? NP_MIN + (NP_MAX - NP_MIN) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : +a.np; return Math.round(Math.min(NP_MAX, Math.max(NP_MIN, v)) * 100) / 100; }
+// provisional = 1 April up to the last completed month-end (4 Dec 2026 -> 30 Nov 2026 = 8 months), unless the user fixes the months
+function provMonthsOf(c) { const A = c.assum || {}; if (!blank(A.provMonths)) return +A.provMonths || 12; const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
 function indHeads(ind, s) {
-  if (s.priorHeads && s.priorHeads.length) return s.priorHeads.map(h => ({ key: h.key || 'p_' + slug(h.label), label: h.label, w: Math.max(1, +h.amt || 1), src: 'prior' }));
+  if (s.rz && s.rz.on) return (s.rz.exp || []).map(l => rzHead(ind, l));  if (s.priorHeads && s.priorHeads.length) return s.priorHeads.map(h => ({ key: h.key || 'p_' + slug(h.label), label: h.label, w: Math.max(1, +h.amt || 1), src: 'prior' }));
   const heads = BASE_EXP.map(([label, w, key]) => ({ key: key || 'x_' + slug(label), label, w: key && ind.w[key] != null ? ind.w[key] : w, src: 'industry' }));
   (ind.ex || []).forEach(([label, w, key]) => heads.splice(1 + heads.filter(h => h.nat).length, 0, { key: key || 'x_' + slug(label), label, w, src: 'industry', nat: 1 }));
   return heads;
 }
 function synth(c) {
   const s = c.synth, a = s.a, ov = s.ov || {}, so = s.srcOv || {}, ind = getInd(c), nat = natureOf(c), IE = nat === 'S' || nat === 'A', st = statusOf(c);
-  const J = (k, lo, hi) => lo + (hi - lo) * h01((c.name || '') + '|' + k);
+  const rz = s.rz && s.rz.on ? s.rz : null, J = (k, lo, hi) => lo + (hi - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|' + k);
   const lines = [];
   const put = (key, sec, label, amt, src, ex) => { const lock = key in ov, v = lock ? +ov[key] : R(amt); lines.push(Object.assign({ id: key, key, sec, label, amt: v, src: lock ? (so[key] || src) : src, lock }, ex || {})); return v; };
   const rev = +a.sales || 0, svc = IE ? 0 : +a.service || 0, tot = rev + svc;
@@ -264,38 +278,40 @@ function synth(c) {
     if (y.close > 0) lines.push({ id: 'loan:' + l.id, key: 'loan:' + l.id, sec: 'secured', label: l.name, amt: y.close, src: 'anchor', lk: l.kind, auto: 1 });
     if (y.int > 0) { lines.push({ id: 'int:' + l.id, key: 'int:' + l.id, sec: 'indirect', label: 'Interest on ' + l.name, amt: y.int, src: 'linked', lk: l.kind, auto: 1 }); fixed += y.int; }
   });
-  if (loanAmt || 'bankCh' in ov) commit('bankCh', 'Bank Charges', 1450 + loanAmt * 0.0011 * J('bc', .8, 1.3), 'linked');
-  if (+a.rentAdv) { put('rentAdv', 'loansAdv', K.rentAdv[1], a.rentAdv, 'anchor', { anchor: 'rentAdv' }); commit('rent', 'Rent', a.rentAdv / (+a.depMonths || 10) * 12, 'linked'); }
+  if ((loanAmt && !rz) || 'bankCh' in ov) commit('bankCh', 'Bank Charges', 1450 + loanAmt * 0.0011 * J('bc', .8, 1.3), 'linked');
+  if (+a.rentAdv) { put('rentAdv', 'loansAdv', K.rentAdv[1], a.rentAdv, 'anchor', { anchor: 'rentAdv' }); if (!rz || 'rent' in ov) commit('rent', 'Rent', a.rentAdv / (+a.depMonths || 10) * 12, 'linked'); }
   else if ('rent' in ov) commit('rent', 'Rent', 0, 'manual');
   let incOther = 0; const fdRate = (+c.assum.fdRate || 7) / 100;
   if (+a.fd) { put('fd', 'invest', K.fd[1], a.fd, 'anchor', { anchor: 'fd' }); incOther += put('fdInt', 'income', K.fdInt[1], a.fd * fdRate, 'linked'); }
   else if ('fdInt' in ov) { incOther += put('fdInt', 'income', K.fdInt[1], 0, 'doc'); put('fd', 'invest', 'Fixed Deposits with Bank (derived from interest)', ov.fdInt / fdRate, 'linked'); }
   if ('sbInt' in ov) incOther += put('sbInt', 'income', K.sbInt[1], 0, 'doc');
+  if (rz) (rz.inc || []).forEach(l => { const k = 'iz_' + slug(l); incOther += put(k, 'income', l, tot * J(k, .002, .008), 'industry'); });
   const veh = sum(far.rows.filter(b => /vehicle|car\b|lorry|truck/i.test(b.name)).map(b => b.gross)), mach = sum(far.rows.filter(b => /plant|machin/i.test(b.name)).map(b => b.gross));
-  if (veh > 0 && ind.id !== 'transport') { commit('fuel', K.fuel[1], veh * J('fuel', .07, .11), 'linked'); commit('vehIns', 'Vehicle Insurance', veh * J('vi', .018, .026), 'linked'); }
-  if (mach > 0 && nat !== 'T' && !(ind.ex || []).some(e => /machin/i.test(e[0]))) commit('machRep', 'Machinery Repairs & Maintenance', mach * J('mr', .022, .038), 'linked');
-  if (tot >= 4000000 || 'acc' in ov) commit('acc', K.acc[1], Math.round((15000 + tot * 0.0007 * J('acc', .7, 1.2)) / 500) * 500, 'linked');
-  let auditFee = 0; if (tot >= 10000000 || a.audit || 'audit' in ov) auditFee = commit('audit', K.audit[1], Math.round((20000 + tot * 0.0005) * J('aud', .9, 1.15) / 500) * 500, 'linked');
+  if (!rz && veh > 0 && ind.id !== 'transport') { commit('fuel', K.fuel[1], veh * J('fuel', .07, .11), 'linked'); commit('vehIns', 'Vehicle Insurance', veh * J('vi', .018, .026), 'linked'); }
+  if (!rz && mach > 0 && nat !== 'T' && !(ind.ex || []).some(e => /machin/i.test(e[0]))) commit('machRep', 'Machinery Repairs & Maintenance', mach * J('mr', .022, .038), 'linked');
+  if ((tot >= 4000000 && !rz) || 'acc' in ov) commit('acc', K.acc[1], Math.round((15000 + tot * 0.0007 * J('acc', .7, 1.2)) / 500) * 500, 'linked');
+  let auditFee = 0; if (((tot >= 10000000 || a.audit) && !rz) || 'audit' in ov) auditFee = commit('audit', K.audit[1], Math.round((20000 + tot * 0.0005) * J('aud', .9, 1.15) / 500) * 500, 'linked');
   ['gstFee', 'itcWO', 'procFee', 'intLoan', 'intOD'].forEach(k => { if (k in ov) commit(k, K[k][1], 0, 'doc'); });
   let GP = 0, purch = 0;
   if (!IE) {
     const gp = (blank(a.gp) ? ind.gp : +a.gp) / 100, cogs = rev - R(rev * gp); let dirTot = 0;
-    (ind.dir || []).forEach(([l, p], i) => { dirTot += put('d' + i, 'direct', l, rev * p / 100 * J('d' + i, .9, 1.1), 'industry'); });
+    if (rz) (rz.dir || []).forEach(l => { const k = 'dz_' + slug(l), p = ((ind.dir || []).concat(RZ_DIR).find(x => x[0] === l) || [0, 0.4])[1]; dirTot += put(k, 'direct', l, rev * p / 100 * J(k, .75, 1.25), 'industry'); });
+    else (ind.dir || []).forEach(([l, p], i) => { dirTot += put('d' + i, 'direct', l, rev * p / 100 * J('d' + i, .9, 1.1), 'industry'); });
     const close = put('closeStock', 'closeStock', K.closeStock[1], cogs * ind.sd / 365 * J('cs', .93, 1.07), 'industry');
     const open = isNew ? 0 : put('openStock', 'openStock', K.openStock[1], close * J('os', .84, .95), 'industry');
     purch = put('purch', 'purchases', nat === 'M' ? 'Purchases — Raw Materials' : 'Purchases', Math.max(0, cogs - dirTot - open + close), 'plug');
     GP = rev + close - open - purch - dirTot;
   }
-  const npPct = (blank(a.np) ? ind.np : +a.np) / 100, npT = R(tot * npPct) + incOther;
+  const npPct = npTarget(c) / 100, npT = R(tot * npPct) + (rz ? 0 : incOther);
   const budget = (IE ? rev : GP) + svc + incOther - npT - fixed - far.dep;
-  const heads = indHeads(ind, s), extraOther = [];
+  const heads = indHeads(ind, s).filter(h => !rz || !lines.some(l => l.key === h.key)), extraOther = [];
   Object.keys(ov).forEach(k => { if (K[k] && K[k][0] === 'indirect' && !lines.some(l => l.key === k) && !heads.some(h => h.key === k)) heads.push({ key: k, label: K[k][1], w: 0, src: so[k] || 'manual', fixv: 1 }); });
   (s.extra || []).forEach(e => { if (e.sec === 'indirect') heads.push({ key: e.id, label: e.label, w: 0, fix: +e.amt || 0, src: e.src || 'manual', extra: 1 }); else extraOther.push(e); });
   const isLocked = h => h.key in ov || h.fix != null;
   const lockedSum = sum(heads.filter(isLocked).map(h => h.key in ov ? ov[h.key] : h.fix));
   let rest = budget - lockedSum, squeezed = false; const floor = R(tot * 0.012);
   if (rest < floor) { rest = floor; squeezed = true; }
-  const free = heads.filter(h => !isLocked(h) && h.w > 0), raw = free.map(h => h.w * J(h.key, .86, 1.14)), rs = raw.reduce((x, v) => x + v, 0) || 1; let acc = 0;
+  const free = heads.filter(h => !isLocked(h) && h.w > 0), raw = free.map(h => h.w * J(h.key, rz ? .7 : .86, rz ? 1.3 : 1.14)), rs = raw.reduce((x, v) => x + v, 0) || 1; let acc = 0;
   free.forEach((h, i) => { h.v = i === free.length - 1 ? rest - acc : R(rest * raw[i] / rs); acc += h.v; });
   heads.forEach(h => put(h.key, 'indirect', h.label, h.fix != null ? h.fix : (h.v || 0), h.src, h.extra ? { extra: 1, lock: true } : null));
   extraOther.forEach(e => lines.push({ id: e.id, key: e.id, sec: e.sec, label: e.label, amt: +e.amt || 0, src: e.src || 'manual', lock: true, extra: 1 }));
@@ -422,6 +438,11 @@ function projectYear(c, prev, k, sch, tw, frac) {
   pBank.forEach((l, i) => y.lines.push(Object.assign({}, l, { amt: i ? l.amt : 0, src: i ? 'proj' : 'plug', lock: false })));
   if (!pBank.length) y.lines.push({ id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: 0, src: 'plug' });
   const bankLine = y.lines.find(l => l.sec === 'bank');
+  // keep net profit within 8% to 10% of turnover: the difference is spread over the ordinary indirect expense heads (stress tests are left alone)
+  if (nat !== 'A' && A.npBand !== false && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
+    if (rev > 0) { const pct = r0.np / rev * 100, tgt = pct < NP_MIN ? NP_MIN + Math.abs(jit('npb', 0.6)) : pct > NP_MAX ? NP_MAX - Math.abs(jit('npb', 0.6)) : null;
+      if (tgt != null) { const adj = y.lines.filter(l => l.sec === 'indirect' && !l.auto && !l.fix && !l.rule && l.amt > 0), tot = sum(adj.map(l => l.amt)), delta = rn(r0.np - tgt / 100 * rev); let acc = 0;
+        if (adj.length && tot + delta > tot * 0.2) adj.forEach((l, i) => { const v = i === adj.length - 1 ? delta - acc : rn(delta * l.amt / tot); l.amt += v; acc += v; }); } } }
   // capital / partners
   const earn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
   const dpBase = Math.min(0.5, Math.max(0.25, earn > 0 ? pr.draw / earn : 0.4)) + jit('draw', 0.03), dp = nat === 'A' ? 0 : blank(A.drawPct) ? dpBase : +A.drawPct / 100;
@@ -445,7 +466,7 @@ function buildYears(c, tw) {
   if (c.mode === 'synth') (c.synth.extra || []).forEach(e => { const l = b.lines.find(x => x.key === e.id); if (l) { l.rule = e.rule; l.rp = e.rp; l.nonop = e.nonop; l.cust = 1; l.src = 'custom'; } });
   b.r = compute(b, c); const Y = [b];
   for (let k = 1; k <= n; k++) Y.push(projectYear(c, Y[k - 1], k, sch, tw));
-  const pm = +A.provMonths || 12; let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
+  const pm = provMonthsOf(c); let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
   return { Y, sch, n, part };
 }
 

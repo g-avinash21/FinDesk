@@ -10,7 +10,9 @@ Offline HTML/JavaScript workbench for Indian financial statements, CMA data and 
 4. Every Balance Sheet tallies in every year; every exported Excel figure matches the screen.
 5. Heads with a nil or blank amount do not appear in the output.
 6. "Concept by Avinash G · Last updated" shows only in the app, never in print or Excel.
-7. Fully offline: bundle any new resource under `lib/`.
+7. Provisional means 1 April of the year up to the last completed month-end (on 4 Dec 2026 that is 30 Nov 2026), with passbook and loan figures as per actuals. Projected means estimated future years.
+8. Net profit is kept between 8% and 10% of turnover in every generated or projected year (associations / trusts excepted; actual books from Tally are never altered; stress tests are exempt).
+9. Fully offline: bundle any new resource under `lib/`.
 
 ## Layout
 
