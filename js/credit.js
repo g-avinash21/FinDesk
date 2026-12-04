@@ -6,7 +6,7 @@ const SCHEMES = {
   mudra: { n: 'PM Mudra Yojana (PMMY)', margin: 10, wcMargin: 10, note: 'Shishu up to Rs. 50,000 · Kishor up to Rs. 5 lakh · Tarun up to Rs. 10 lakh · Tarun Plus up to Rs. 20 lakh. Collateral-free.' },
   cgtmse: { n: 'CGTMSE-covered Collateral-free Loan', margin: 25, wcMargin: 25, cgFee: 0.85, note: 'Collateral-free credit up to Rs. 5 crore under guarantee cover. Annual guarantee fee (default 0.85% of the outstanding, editable) is charged to the Profit & Loss side.' }
 };
-const mudraCat = v => v <= 0 ? '—' : v <= 50000 ? 'Shishu' : v <= 500000 ? 'Kishor' : v <= 1000000 ? 'Tarun' : v <= 2000000 ? 'Tarun Plus' : 'Above the Mudra ceiling of Rs. 20 lakh';
+const mudraCat = v => v <= 0 ? '-' : v <= 50000 ? 'Shishu' : v <= 500000 ? 'Kishor' : v <= 1000000 ? 'Tarun' : v <= 2000000 ? 'Tarun Plus' : 'Above the Mudra ceiling of Rs. 20 lakh';
 function projDefaults(c) {
   c.proj = Object.assign({ bizMode: 'existing', /* never 'new' by default: opening the project report or exporting must not change the statements */ facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null }, c.proj || {});
   return c.proj;
@@ -73,7 +73,7 @@ function optimize(c) {
   }
   const diffs = [], d = (what, a, b, u) => { if (a !== b) diffs.push({ what, from: a + u, to: b + u }); };
   d('Sales growth per year', before.g, eff.g, '%'); d('Expense inflation per year', before.expG, eff.expG, '%'); d('Drawings as % of profit', before.drawPct, eff.drawPct, '%'); if (hasGP) d('Gross profit margin', before.gp, eff.gp, '%');
-  c.loans.forEach((l, i) => d('Repayment period — ' + l.name, before.months[i], +l.months || 0, ' months'));
+  c.loans.forEach((l, i) => d('Repayment period - ' + l.name, before.months[i], +l.months || 0, ' months'));
   if (!diffs.length) { A.g = before.g; }
   c.optLog = { diffs, before: { minDscr: m0.minDscr, minCR: m0.minCR, maxTol: m0.maxTol }, after: { minDscr: m.minDscr, minCR: m.minCR, maxTol: m.maxTol }, met: met(m) };
   return c.optLog;
