@@ -8,7 +8,9 @@ Concept by Avinash G. Built with Claude (Anthropic).
 
 ## Getting started
 
-**Easiest:** download [`FinSuite.html`](FinSuite.html) and double-click it. That one file contains the whole application.
+**Online:** open https://g-avinash21.github.io/FinSuite/ in Chrome or Edge. Nothing is uploaded; the page runs in your browser and keeps data on your computer.
+
+**Offline:** download [`FinSuite.html`](FinSuite.html) and double-click it. That one file contains the whole application.
 
 **From the source files:** open `index.html`, or run `serve.ps1` in PowerShell and open `http://localhost:8765/`.
 
