@@ -299,7 +299,7 @@ const NP_CAP = 50;
 // top of the range the tool picks from when no target is given: the user's own scale (say 15 to 20) when a maximum is set, else 10
 function npPickTop(c) { const b = npBand(c); return blank((c.assum || {}).npMax) ? Math.max(b[0], Math.min(b[1], NP_MAX)) : b[1]; }
 function npAsk(c) { const a = (c.synth || {}).a || {}, n = natureOf(c), t = (+a.sales || 0) + (n === 'S' || n === 'A' ? 0 : +a.service || 0); if (!blank(a.npAmt) && t > 0) return (+a.npAmt || 0) / t * 100; return blank(a.np) ? '' : +a.np || 0; }
-function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' ? +npAsk(c) || 0 : 0, lo = Math.min(NP_CAP, blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0)), hi = Math.min(NP_CAP, blank(A.npMax) ? Math.max(NP_MAX, lo, t) : +A.npMax || 0); return [lo, Math.max(lo, hi)]; }
+function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' ? +npAsk(c) || 0 : 0, lo0 = Math.min(NP_CAP, blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0)), lo = ((c.synth || {}).a || {}).npFix && t > 0 ? Math.min(lo0, Math.round(t * 100) / 100) : lo0 /* the user chose to keep a lower figure exactly as typed */, hi = Math.min(NP_CAP, blank(A.npMax) ? Math.max(NP_MAX, lo, t) : +A.npMax || 0); return [lo, Math.max(lo, hi)]; }
 // the net profit band is kept only for a proprietorship; firms, companies and associations take the figure entered or the industry norm
 const bandOn = c => natureOf(c) !== 'A' && statusOf(c) === 'proprietorship';
 function npTarget(c) { const s = c.synth || {}, ask = npAsk(c), ind = getInd(c); if (!bandOn(c)) return ask === '' ? ind.np : Math.round(ask * 100) / 100; const [lo, hi] = npBand(c), v = ask === '' ? lo + (npPickTop(c) - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : ask; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
@@ -387,8 +387,8 @@ function synth(c) {
   const bankLine = { id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: bankLock ? +ov.bank : R(tot * 0.011 * J('bank', .7, 1.4) + 12000), src: bankLock ? (so.bank || 'manual') : 'plug', lock: bankLock };
   lines.push(bankLine);
   const y = { label: c.fy, kind: c.baseKind || 'Estimated', idx: 0, lines, fa, cap: { open: 0, add: +a.capAdd || 0, draw: 0 }, partners: [], squeezed, gpUp, synth: 1 };
-  if (npRs != null) { // the few rupees lost to rounding (loan interest is not a round figure) go into purchases, or the last expense head, so the amount asked for is met
-    const t0 = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), d = Math.round(npRs - t0.npBefore), pu = lines.find(l => l.key === 'purch' && !('purch' in ov) && l.amt > 100), hd = pu || lines.filter(l => l.sec === 'indirect' && !l.lock && !(l.key in ov) && !/^int:/.test(l.key) && l.amt > 100).pop();
+  { // the few rupees lost to rounding (loan interest is not a round figure) go into purchases, or the last expense head, so the amount asked for is met
+    const t0 = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), d = Math.round((npRs != null ? npRs : npT) - t0.npBefore), pu = lines.find(l => l.key === 'purch' && !('purch' in ov) && l.amt > 100), hd = pu || lines.filter(l => l.sec === 'indirect' && !l.lock && !(l.key in ov) && !/^int:/.test(l.key) && l.amt > 100).pop();
     if (d && Math.abs(d) <= 20 && hd) hd.amt = r2(hd.amt - d); }
   const r = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), np = r.npBefore; let add = +a.capAdd || 0;
   const dp = (blank(a.drawPct) ? 55 : +a.drawPct) / 100, otherLiab = r.secured + r.unsecured + r.curLiab;
