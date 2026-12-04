@@ -443,13 +443,21 @@ function projectYear(c, prev, k, sch, tw, frac) {
   pBank.forEach((l, i) => y.lines.push(Object.assign({}, l, { amt: i ? l.amt : 0, src: i ? 'proj' : 'plug', lock: false })));
   if (!pBank.length) y.lines.push({ id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: 0, src: 'plug' });
   const bankLine = y.lines.find(l => l.sec === 'bank');
-  // keep net profit within 8% to 10% of turnover: the difference is spread over the ordinary indirect expense heads (stress tests are left alone)
-  if (nat !== 'A' && A.npBand !== false && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
-    if (rev > 0) { const [lo, hi] = npBand(c), w = Math.min(0.6, (hi - lo) / 2), pct = r0.np / rev * 100, tgt = pct < lo ? lo + Math.abs(jit('npb', w)) : pct > hi ? hi - Math.abs(jit('npb', w)) : null;
-      if (tgt != null) { const adj = y.lines.filter(l => l.sec === 'indirect' && !l.auto && !l.fix && !l.rule && l.amt > 0), tot = sum(adj.map(l => l.amt)), delta = rn(r0.np - tgt / 100 * rev); let acc = 0;
-        // expenses are not cut by more than half; what they cannot carry comes from a better gross profit (lower purchases)
-        const d1 = adj.length ? (delta < -tot * 0.5 ? -rn(tot * 0.5) : delta) : 0, rem = delta - d1; if (adj.length) adj.forEach((l, i) => { const v = i === adj.length - 1 ? d1 - acc : rn(d1 * l.amt / tot); l.amt += v; acc += v; });
-        if (rem < 0) { const pl = y.lines.filter(l => l.sec === 'purchases' && l.amt > 0), pt = sum(pl.map(l => l.amt)); let pa = 0; if (pl.length && pt + rem > pt * 0.3) pl.forEach((l, i) => { const v = i === pl.length - 1 ? rem - pa : rn(rem * l.amt / pt); l.amt += v; pa += v; }); } } } }
+  // projections move upward and smoothly: each ordinary expense head stays between a small rise and a moderate rise over the previous year,
+  // net profit is kept within the band (8% to 10% unless changed) and does not fall below the previous year; what the expense heads cannot carry comes from gross profit (stress tests are left alone)
+  if (!(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) {
+    const adj = y.lines.filter(l => l.sec === 'indirect' && !l.auto && !l.fix && !l.rule && l.amt > 0), smooth = A.smooth !== false && fr === 1 && !prev.months && g >= 0 && xg >= 0;
+    const loG = 1 + Math.min(0.02, xg / 2 || 0.01), hiG = 1 + Math.max(0.12, xg * 2.5), pv = id => { const x = prev.lines.find(q => q.id === id); return x ? +x.amt || 0 : 0; };
+    const bd = adj.map(l => { const p = smooth ? pv(l.id) : 0; return p > 0 ? [rn(p * loG), rn(p * hiG)] : [rn(l.amt * 0.5), rn(l.amt * 1.5)]; });
+    adj.forEach((l, i) => { l.amt = Math.min(bd[i][1], Math.max(bd[i][0], l.amt)); });
+    if (nat !== 'A' && A.npBand !== false) { const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
+      if (rev > 0) { const [lo, hi] = npBand(c), w = Math.min(0.6, (hi - lo) / 2), pEarn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
+        const loE = Math.min(hi, Math.max(lo, smooth && pEarn > 0 ? pEarn * 1.02 / rev * 100 : 0)), pct = r0.np / rev * 100, tgt = pct < loE ? Math.min(hi, loE + Math.abs(jit('npb', w))) : pct > hi ? Math.max(loE, hi - Math.abs(jit('npb', w))) : null;
+        if (tgt != null) { const tot = sum(adj.map(l => l.amt)), delta = rn(r0.np - tgt / 100 * rev), Tmin = sum(bd.map(b => b[0])), Tmax = sum(bd.map(b => b[1])), d1 = Math.min(Tmax, Math.max(Tmin, tot + delta)) - tot;
+          if (d1 < 0 && tot > Tmin) adj.forEach((l, i) => { l.amt = rn(l.amt - (l.amt - bd[i][0]) * -d1 / (tot - Tmin)); });
+          else if (d1 > 0 && Tmax > tot) adj.forEach((l, i) => { l.amt = rn(l.amt + (bd[i][1] - l.amt) * d1 / (Tmax - tot)); });
+          const rem = delta - (sum(adj.map(l => l.amt)) - tot), pl = y.lines.filter(l => l.sec === 'purchases' && l.amt > 0), pt = sum(pl.map(l => l.amt)), tgl = pl.length && pt + rem > pt * 0.3 ? pl : adj, tt = sum(tgl.map(l => l.amt)); let acc = 0;
+          if (rem && tgl.length && tt + rem > tt * 0.3) tgl.forEach((l, i) => { const v = i === tgl.length - 1 ? rem - acc : rn(rem * l.amt / tt); l.amt += v; acc += v; }); } } } }
   // capital / partners
   const earn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
   const dpBase = Math.min(0.5, Math.max(0.25, earn > 0 ? pr.draw / earn : 0.4)) + jit('draw', 0.03), dp = nat === 'A' ? 0 : blank(A.drawPct) ? dpBase : +A.drawPct / 100;

@@ -13,6 +13,9 @@ Offline HTML/JavaScript workbench for Indian financial statements, CMA data and 
 7. Provisional means 1 April of the year up to the last completed month-end (on 4 Dec 2026 that is 30 Nov 2026), with passbook and loan figures as per actuals. Projected means estimated future years.
 8. Net profit is kept between 8% and 10% of turnover (or the band the user sets for the client) in every generated or projected year (associations / trusts excepted; actual books from Tally are never altered; stress tests are exempt).
 9. Fully offline: bundle any new resource under `lib/`.
+10. Projected figures move upward and smoothly: no income or expense head falls below the previous year or jumps wildly, and net profit does not fall (loan balances, loan interest and written down values reduce naturally). This holds with the Randomizer too.
+11. Generated amounts are multiples of 10; depreciation rates come only from the Income-tax list; Excel and PDF show only Profit & Loss, Balance Sheet and Annexures by default (Annexures in landscape).
+12. TallyPrime is only ever read, in small steps with time limits, and the period is sent as `TYPE="Date"` (for example `01-Apr-2025`): plain `20250401` is ignored by TallyPrime and returns opening balances only.
 
 ## Layout
 

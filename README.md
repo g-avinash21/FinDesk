@@ -41,6 +41,7 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 | `build.ps1` | Rebuilds `FinSuite.html` from the source files |
 | `serve.ps1` | Optional local web server for development |
 | `FinSuite Auto.bat` | Optional local bridge so FinSuite can read ledger balances live from TallyPrime (this PC only, read by FinSuite; set up once) |
+| `FinSuite_TallyRead.ps1` | Reads ledger balances from TallyPrime without any screen, in small read-only steps, and writes `FinSuite_Export.txt` for Data intake: `powershell -ExecutionPolicy Bypass -File FinSuite_TallyRead.ps1 -FY 2025-26` |
 | `FinSuite_Export.tdl` | TallyPrime add-on that exports ledger balances for the current period |
 | `REVIEW_PROMPT.md` | A prompt for getting an independent review of the code and output |
 | `CLAUDE.md` | Working rules for AI assistants editing this project |
