@@ -21,7 +21,7 @@ const inp = (path, o) => { o = o || {}; const v = getPath(C(), path); return '<i
 const fld2 = (label, html, hint) => '<label class="f"><span>' + label + '</span>' + html + (hint ? '<small>' + hint + '</small>' : '') + '</label>';
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '4 Dec 2026, 2:31 PM'; // shown in the footer; change when the app is updated
+const BUILD = '4 Dec 2026, 2:34 PM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1]];
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
 const custLib = () => { try { return JSON.parse(localStorage.getItem('finsuite.heads') || '[]'); } catch (e) { return []; } };
@@ -199,14 +199,20 @@ function stmtModel(c, y) {
   const fa = []; if (mov.length && Math.round(sum(mov.map(b => b.close)))) fa.push(it('Moveable Assets (as per annexure II)', sum(mov.map(b => b.close)), 'faMov')); if (im.length) { fa.push({ t: 'h2', label: 'Immoveable Assets:' }); im.forEach(x => fa.push(Object.assign(it(x.b.name, x.b.close, 'faImm'), { bi: x.i }))); }
   grp(br, 'Fixed Assets', fa);
   grp(br, 'Current Assets', [].concat(L('cash').map(l => it(l.label, l.amt, 'cash', l)), L('closeStock').map(l => it('Stock in Trade', l.amt, 'stock', l)), ...L('debtors').map((l, i) => i ? [it(l.label, l.amt, 'deb', l)] : party(l, sc.debtors, 'deb'))));
-  grp(br, 'Cash at Bank', L('bank').map(l => it(bankLabel(l), l.amt, 'bank', l)));
+  // bank accounts by name: "Canara Bank, Yeshwanthpur — SB A/c No. 9137"; the account left without a balance takes the remainder
+  const bks = (sc.banks && sc.banks.length ? sc.banks : bk.name ? [bk] : []).filter(b => b && (b.name || '').trim()), bkLab = b => b.name.trim() + (b.branch ? ', ' + b.branch : '') + (b.acno ? ' — ' + (b.type || 'A/c') + ' No. ' + b.acno : b.type ? ' — ' + b.type : '');
+  const bankRows = (l, i) => { if (i || !bks.length || !/^balance with bank$/i.test(l.label)) return [Object.assign(it(bankLabel(l), l.amt, 'bank', l), i || bks.length || !/^balance with bank$/i.test(l.label) ? {} : { ask: 1 })];
+    const fl = bks.find(b => !(+b.amt)), b0 = (B && B.Y[0].lines.find(x => x.id === l.id) || l).amt, k = !y.idx || !b0 ? 1 : l.amt / b0; let acc = 0; const rows = [];
+    bks.forEach(b => { if (b === fl) { rows.push(null); return; } const v = Math.round(+b.amt * k); acc += v; rows.push(it(bkLab(b), v, 'bank')); });
+    const rest = r2(l.amt - acc), ri = rows.indexOf(null); if (ri >= 0) rows[ri] = it(bkLab(fl), rest, 'bank', l); else if (Math.abs(rest) >= 1) rows.push(it('Other bank balances', rest, 'bank', l)); return rows.filter(x => x && (x.src || Math.abs(x.amt) >= 0.005)); };
+  grp(br, 'Cash at Bank', [].concat(...L('bank').map(bankRows)));
   grp(br, 'Investments & Term Deposits', L('invest').map(l => it(l.label, l.amt, 'inv', l)));
   grp(br, 'Loans & Advances', L('loansAdv').map(l => it(l.label, l.amt, 'la', l)));
   return { blocks, bl, br, movIdx: r.fa.rows.map((b, i) => imm(b) ? -1 : i).filter(i => i >= 0) };
 }
 function tTable(blocks, hl, hr) {
   let h = '<table class="T"><tr><th style="width:36%">' + hl + '</th><th style="width:14%">Amount</th><th style="width:36%">' + hr + '</th><th style="width:14%">Amount</th></tr>';
-  const cell = x => !x || x.t === 's' ? '<td>&nbsp;</td><td></td>' : x.t === 'h' ? '<td class="h">' + esc(x.label) + '</td><td></td>' : x.t === 'h2' ? '<td class="h2">' + esc(x.label) + '</td><td></td>' : '<td>' + esc(x.label) + badge(x.src) + '</td><td class="n">' + fmt(x.amt) + '</td>';
+  const cell = x => !x || x.t === 's' ? '<td>&nbsp;</td><td></td>' : x.t === 'h' ? '<td class="h">' + esc(x.label) + '</td><td></td>' : x.t === 'h2' ? '<td class="h2">' + esc(x.label) + '</td><td></td>' : '<td>' + esc(x.label) + badge(x.src) + (x.ask ? ' <button class="lnk no-print" data-act="fin" data-arg="sched">which bank? add the name</button>' : '') + '</td><td class="n">' + fmt(x.amt) + '</td>';
   blocks.forEach(b => { const n = Math.max(b.left.length, b.right.length); for (let i = 0; i < n; i++) h += '<tr>' + cell(b.left[i]) + cell(b.right[i]) + '</tr>';
     const tl = sum(b.left.filter(x => x.t === 'i').map(x => x.amt)), tr = sum(b.right.filter(x => x.t === 'i').map(x => x.amt));
     h += '<tr class="tot"><td></td><td class="n">' + fmt(tl) + '</td><td></td><td class="n">' + fmt(tr) + '</td></tr>'; });
@@ -264,8 +270,11 @@ function vSched(c) {
       rows.map((r, i) => '<tr><td>' + inp('sched.' + path + '.' + i + '.item', { cls: 'wide' }) + '</td><td>' + inp('sched.' + path + '.' + i + '.amt', { n: 1 }) + '</td><td><button class="lnk" data-act="delRow" data-arg="sched.' + path + '" data-i="' + i + '">remove</button></td></tr>').join('') +
       '<tr><td><b>Listed</b></td><td class="num"><b>' + inr(tot) + '</b></td><td></td></tr></table><p><button class="lnk" data-act="addRow" data-arg="sched.' + path + '">+ add party</button></p>' +
       (rows.length ? '<p class="hint">' + (Math.abs(d) < 1 ? 'Matches the Balance Sheet figure.' : 'Difference of ' + inr(d) + ' is shown as "Others" on the Balance Sheet. In projected years each party is scaled in the same proportion.') + '</p>' : '<p class="hint">Nothing listed: the Balance Sheet shows one total line. Names are never made up; enter them from the party ledgers.</p>') + '</div>'; };
-  return '<div class="panel"><h2>Bank account <span class="hint">shown on the Balance Sheet in place of "Balance with Bank"</span></h2><div class="grid">' + fld2('Bank name', inp('sched.bank.name', { ph: 'e.g. Canara Bank' })) + fld2('Branch', inp('sched.bank.branch')) + fld2('Account type', sel('sched.bank.type', [['', '—'], ['Current A/c', 'Current A/c'], ['Savings A/c', 'Savings A/c'], ['CC A/c', 'Cash Credit A/c'], ['OD A/c', 'Overdraft A/c']])) + fld2('Account number', inp('sched.bank.acno')) + '</div>' +
-    '<p class="hint">With more than one account, add each as its own line under Books → Bank; those lines keep the names you give them. Lender names for loans are set under Loans.</p></div>' +
+  if (!s.banks) s.banks = s.bank && s.bank.name ? [Object.assign({ amt: '' }, s.bank)] : [];
+  const bt = sum(y.lines.filter(l => l.sec === 'bank').map(l => l.amt)), TY = [['', '—'], ['SB A/c', 'Savings A/c'], ['Current A/c', 'Current A/c'], ['CC A/c', 'Cash Credit A/c'], ['OD A/c', 'Overdraft A/c'], ['FD', 'Fixed Deposit']];
+  return '<div class="panel"><h2>Bank accounts <span class="hint">shown by name on the Balance Sheet in place of "Balance with Bank" · total as on ' + yEnd(y) + ': ' + inr(bt) + '</span></h2><table class="g"><tr><th>Bank name</th><th>Branch</th><th style="width:170px">Account type</th><th style="width:190px">Account number</th><th class="num" style="width:170px">Balance</th><th style="width:80px"></th></tr>' +
+    s.banks.map((b, i) => '<tr><td>' + inp('sched.banks.' + i + '.name', { cls: 'wide', ph: 'e.g. Canara Bank' }) + '</td><td>' + inp('sched.banks.' + i + '.branch', { ph: 'e.g. Yeshwanthpur' }) + '</td><td>' + sel('sched.banks.' + i + '.type', TY) + '</td><td>' + inp('sched.banks.' + i + '.acno', { ph: 'full number or last 4 digits' }) + '</td><td>' + inp('sched.banks.' + i + '.amt', { n: 1, opt: 1, ph: 'balancing figure' }) + '</td><td><button class="lnk" data-act="delRow" data-arg="sched.banks" data-i="' + i + '">remove</button></td></tr>').join('') +
+    '</table><p><button class="lnk" data-act="addBank">+ add bank account</button></p><p class="hint">' + (s.banks.length ? 'Enter each balance as per the passbook or statement. Leave one balance blank: that account takes the remainder so the Balance Sheet stays tallied. Bank names are never made up.' : 'No bank named yet: the Balance Sheet shows a plain "Balance with Bank" line. Add the bank, branch and account number here.') + ' Lender names for loans are set under Loans.</p></div>' +
     '<div class="cols">' + list('creditors', 'Sundry Creditors — party-wise', y.r.creditors) + list('debtors', 'Sundry Debtors — party-wise', y.r.debtors) + '</div>';
 }
 function vCap(c, y) {
@@ -349,6 +358,7 @@ const ACT = {
     if (r.ping) L.push(r.cos.length ? '✓ TallyPrime answering: ' + r.cos.length + (r.cos.length === 1 ? ' company open' : ' companies open') : (r.err ? '✗ TallyPrime not answering (' + r.err + ')' : '✗ TallyPrime is running but no company is open') + ' — open the company and enable F1 Help → Settings → Connectivity → Client/Server: Both, port ' + bridgeCfg().port);
     b.ok = r.ping && r.cos.length > 0; b.cos = r.cos; const cur = r.cos.find(x => x.cur) || (r.cos.length === 1 ? r.cos[0] : null); if (!r.cos.some(x => x.port + '|' + x.name === b.sel)) b.sel = cur ? cur.port + '|' + cur.name : ''; b.msg = L.join('\n'); },
   bridgeSel: v => { if (UI.bridge) UI.bridge.sel = v; },
+  addBank: () => { const s = C().sched = C().sched || {}; (s.banks = s.banks || []).push({ name: '', branch: '', type: '', acno: '', amt: '' }); },
   rzOn: () => { const s = C().synth; if (s.rz) s.rz.on = true; else s.rz = rzDefault(C()); }, rzOff: () => { const s = C().synth; if (s.rz) s.rz.on = false; },
   rzTog: (v, el) => { const rz = C().synth.rz, i = v.indexOf('|'), sec = v.slice(0, i), l = v.slice(i + 1); if (!rz) return; rz[sec] = (rz[sec] || []).filter(x => x !== l); if (el.checked) rz[sec].push(l); },
   rzAdd: () => { const rz = C().synth.rz, n = document.getElementById('rz_new'), sec = document.getElementById('rz_sec').value, l = (n.value || '').trim(); if (!rz || !l) return; rz.custom = rz.custom || []; if (!rzOptions(C())[sec].some(x => x.toLowerCase() === l.toLowerCase())) rz.custom.push({ sec, label: l }); const real = rzOptions(C())[sec].find(x => x.toLowerCase() === l.toLowerCase()) || l; if (!(rz[sec] || []).includes(real)) (rz[sec] = rz[sec] || []).push(real); },
