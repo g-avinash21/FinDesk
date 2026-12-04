@@ -22,7 +22,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
   const fa0 = (isP ? 4 + B.Y.length * (Pmax + 7) : 10) + 2, faL = i => { const s = fa0 + 2 + i * (Nmax + 4); return { s, t: s + 2 + B.Y[i].r.fa.rows.length, row: j => s + 2 + j }; };
   const loanSh = {}; B.sch.forEach(({ l, s }, j) => { if (l.kind !== 'OD' && s.rows.length) loanSh[l.id] = { name: 'Loan_' + (j + 1), l, s }; });
   const tlLoans = i => Object.values(loanSh).filter(x => i >= (+x.l.fromYear || 0));
-  const WP = [], WBS = [], KFS = []; let wsAnx; B.Y.forEach((y, i) => { WP[i] = sheet(names[i]); WBS[i] = sheet(bnames[i]); if (i === 0) wsAnx = sheet(CAP, true); });
+  const WP = [], WBS = [], KFS = []; let wsAnx, wsSch; B.Y.forEach((y, i) => { WP[i] = sheet(names[i]); WBS[i] = sheet(bnames[i]); if (i === 0) { wsAnx = sheet(CAP, true); if (stmtModel(c, y).scheds.length) wsSch = sheet('Schedules', B.Y.length > 4); } });
   const ctx = { np: [], cs: [] }, KROW = {}; XKEYS.forEach((k, j) => { KROW[k[0]] = 6 + j; });
 
   /* ---- year sheets ---- */
@@ -95,6 +95,13 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
         put(ws, 'H' + r, calc === b.dep ? F('ROUND(MAX(0,B' + r + '+C' + r + '-E' + r + ')*G' + r + '/100+D' + r + '*G' + r + '/200,0)', b.dep) : b.dep, { n: 1, box: 'all' }); put(ws, 'I' + r, F('F' + r + '-H' + r, b.close), { n: 1, box: 'all' }); });
       put(ws, 'A' + L.t, 'Total', { b: 1, box: 'all' }); 'BCDEFGHI'.split('').forEach(k => put(ws, k + L.t, k === 'G' ? '' : rows.length ? F('SUM(' + k + f0 + ':' + k + f1 + ')') : 0, { n: 1, b: 1, box: 'all' })); }); }
 
+  /* ---- Schedules (only when the break-ups are shown on a separate page): one block per schedule, a column per year ---- */
+  if (wsSch) { const ws = wsSch, MS = B.Y.map(y => stmtModel(c, y).scheds), zc = colL(B.Y.length - 1); ws.getColumn(1).width = 46; B.Y.forEach((y, i) => { ws.getColumn(i + 2).width = 16; }); title(ws, 'Schedules', B.Y.length + 1); let r = 4;
+    MS[0].forEach((s0, k) => { ws.mergeCells(r, 1, r, B.Y.length + 1); put(ws, 'A' + r, 'Schedule ' + s0.n + ' — ' + s0.title, { b: 1 }); r++; put(ws, 'A' + r, 'Particulars', { b: 1, box: 'all' }); B.Y.forEach((y, i) => put(ws, colL(i) + r, y.label, { b: 1, al: 'center', box: 'all' })); r++;
+      const labs = []; MS.forEach(m => ((m[k] || {}).rows || []).forEach(x => { if (labs.indexOf(x.label) < 0) labs.push(x.label); })); const oi = labs.indexOf('Others'); if (oi >= 0) labs.push(labs.splice(oi, 1)[0]); const r0 = r;
+      labs.forEach(lb => { put(ws, 'A' + r, lb, { box: 'all' }); B.Y.forEach((y, i) => { const x = ((MS[i][k] || {}).rows || []).find(z => z.label === lb); put(ws, colL(i) + r, x ? x.amt : 0, { n: 1, box: 'all' }); }); r++; });
+      put(ws, 'A' + r, 'Total', { b: 1, box: 'tot' }); B.Y.forEach((y, i) => put(ws, colL(i) + r, F('SUM(' + colL(i) + r0 + ':' + colL(i) + (r - 1) + ')', (MS[i][k] || {}).total), { n: 1, b: 1, box: 'tot' })); r += 2; }); }
+
   /* ---- formula sheets driven by a small row language: {key} = this year, {key<} = previous year ---- */
   const cmaLoc = {}, allCols = B.Y.map((y, i) => ({ yi: i, col: colL(i) }));
   const rowsOut = (ws, r0, rows, cols, loc) => { let r = r0; rows.forEach(d => { if (d.h) { put(ws, 'A' + r, d.h, { b: 1, u: 1 }); r++; return; } if (d.id) loc[d.id] = r; put(ws, 'A' + r, d.l, { b: d.b, box: 'all' });
@@ -154,7 +161,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
     [['Constitution', STATUSES[st]], ['Nature of business', NATURES[natureOf(c)]], ['Industry', ind.n], ['Base year', c.fy + ' (' + (c.baseKind || 'Actual') + ')'], ['Projected years', +a.years || 0], ['Provisional year included', a.prov ? 'Yes' : 'No'], ['Sales growth % per year', +a.g || 0], ['Expense inflation % per year', +a.expG || 0], ['Rent escalation % per year', +a.rentEsc || 0], ['Gross profit %', blank(a.gp) ? 'As in base year' : +a.gp], ['Stock holding days', blank(a.stockDays) ? 'As in base year' : +a.stockDays], ['Debtor days', blank(a.debtorDays) ? 'As in base year' : +a.debtorDays], ['Creditor days', blank(a.creditorDays) ? 'As in base year' : +a.creditorDays],
       ['Drawings as % of profit', blank(a.drawPct) ? '25% to 50% of profit' : +a.drawPct], ['Projected figures rounded to', 'Rs. ' + ([1, 10, 100, 1000].indexOf(+a.round) >= 0 ? +a.round : 10)], ['Depreciation', 'Written down value method at Income-tax rates; half rate on additions used for less than 180 days'], ['Income-tax', 'No provision for income-tax is made in these statements'],
       ['How this workbook calculates', 'Totals, gross profit, net profit, depreciation, capital, loan interest and balances, the bank balance in projected years, CMA, DSCR and ratios are formulas. Individual income and expense heads are entered values; change any of them and everything downstream recalculates.']].forEach(([k, v], j) => { put(ws, 'A' + (4 + j), k, { box: 'all' }); const cl = put(ws, 'B' + (4 + j), v, { box: 'all' }); cl.alignment = { wrapText: true, vertical: 'top', horizontal: 'left' }; }); }
-  if (!full) wb.eachSheet(ws => { if (!/^(Profit & Loss|Income & Expenditure|Balance Sheet|Annexures|P&L |I&E |BS )/.test(ws.name)) ws.state = 'hidden'; });
+  if (!full) wb.eachSheet(ws => { if (!/^(Profit & Loss|Income & Expenditure|Balance Sheet|Annexures|Schedules|P&L |I&E |BS )/.test(ws.name)) ws.state = 'hidden'; });
   const buf = await wb.xlsx.writeBuffer();
   dl(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), slug(c.name) + '_' + c.fy + '.xlsx');
   return buf;
