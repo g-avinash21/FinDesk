@@ -282,10 +282,12 @@ function rzHead(ind, label) { const hit = BASE_EXP.concat(ind.ex || []).find(x =
   return hit ? { key: hit[2] || 'x_' + slug(label), label, w: hit[2] && ind.w[hit[2]] != null ? ind.w[hit[2]] : hit[1], src: 'industry' } : { key: keyOf('indirect', label) || 'x_' + slug(label), label, w: ex ? ex[1] : 2, src: 'industry' }; }
 // net profit is always kept between 8% and 10% of turnover (associations and trusts excepted)
 const NP_MIN = 8, NP_MAX = 10; // defaults; the user can set another band per client (assum.npMin / assum.npMax)
-function npBand(c) { const A = c.assum || {}, lo = blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0), hi = blank(A.npMax) ? Math.max(NP_MAX, lo) : +A.npMax || 0; return [lo, Math.max(lo, hi)]; }
+// minimum 8%; the upper end is 10% when left to the app, rises to the target the user enters, and never goes beyond 50% of turnover
+const NP_CAP = 50;
+function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' && c.synth && c.synth.a && !blank(c.synth.a.np) ? +c.synth.a.np || 0 : 0, lo = Math.min(NP_CAP, blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0)), hi = Math.min(NP_CAP, blank(A.npMax) ? Math.max(NP_MAX, lo, t) : +A.npMax || 0); return [lo, Math.max(lo, hi)]; }
 // the net profit band is kept only for a proprietorship; firms, companies and associations take the figure entered or the industry norm
 const bandOn = c => natureOf(c) !== 'A' && statusOf(c) === 'proprietorship';
-function npTarget(c) { const s = c.synth || {}, a = s.a || {}, ind = getInd(c); if (!bandOn(c)) return blank(a.np) ? ind.np : +a.np; const [lo, hi] = npBand(c), v = blank(a.np) ? lo + (hi - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : +a.np; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
+function npTarget(c) { const s = c.synth || {}, a = s.a || {}, ind = getInd(c); if (!bandOn(c)) return blank(a.np) ? ind.np : +a.np; const [lo, hi] = npBand(c), v = blank(a.np) ? lo + (Math.max(lo, Math.min(hi, NP_MAX)) - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : +a.np; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
 // provisional = 1 April up to the last completed month-end (4 Dec 2026 -> 30 Nov 2026 = 8 months), unless the user fixes the months
 function provMonthsOf(c) { const A = c.assum || {}; if (!blank(A.provMonths)) return +A.provMonths || 12; const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
 function indHeads(ind, s) {
@@ -412,6 +414,26 @@ function distribute(total, prevLines, u, mk) { const R = x => Math.round(x / u) 
 function seedRand(str) { let h = 1779033703 ^ str.length; for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } let a = h >>> 0;
   return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const INT_RE = /(fd|fixed deposit|term deposit|sb|saving).*interest|interest.*(fd|fixed|term dep|deposit|sb|saving)/i, FD_RE = /fixed deposit|\bfd\b|term deposit/i;
+// What moves each head: selling and distribution costs follow the turnover, staff costs move together, the rest rise with time.
+const DRV_SALES = /commission|brokerage|freight|cartage|carriage|packing|discount|delivery|advertis|promotion|transport|distribution|royalt/i, DRV_STAFF = /salar|wages|bonus|staff|welfare|provident|gratuity/i;
+const drvOf = l => DRV_SALES.test(l.label || '') ? 'sales' : DRV_STAFF.test(l.label || '') ? 'staff' : 'time';
+// Common-sense checks on the base year: an expense or income needs the thing that gives rise to it.
+function senseChecks(c, B) {
+  const y = B.Y[0], L = y.lines.filter(l => Math.abs(+l.amt || 0) >= 1), out = [], pl = (re, secs) => L.filter(l => secs.indexOf(l.sec) >= 0 && re.test(l.label || '')).map(l => l.label), fa = re => y.r.fa.rows.some(b => re.test(b.name) && (b.open || b.add1 || b.add2 || b.close)), bs = re => L.some(l => !/^(sales|income|direct|indirect|purchases|openStock|closeStock)$/.test(l.sec) && re.test(l.label || ''));
+  const EX = ['indirect', 'direct'], need = (heads, ok, why) => { if (heads.length && !ok) out.push([heads.join(', ') + ': ' + why[0], why[1]]); };
+  need(pl(/vehicle (fuel|insurance|maint)/i, EX), fa(/vehicle|car\b|lorry|truck|van\b|two.?wheeler|scooter|bike/i), ['no vehicle in fixed assets', 'Running and insurance costs of a vehicle are shown, but no vehicle stands in Annexure II. Add the vehicle, or use a hire / transport head instead.']);
+  need(pl(/machinery (maint|repair)/i, EX), fa(/plant|machin|equipment/i), ['no plant or machinery in fixed assets', 'Maintenance of machinery is shown, but no plant or machinery stands in Annexure II.']);
+  need(pl(/computer|software/i, ['indirect']), fa(/computer|software|laptop/i), ['no computer in fixed assets', 'Computer and software maintenance is shown, but no computer stands in Annexure II.']);
+  need(pl(/bonus|staff welfare/i, EX), pl(/salar|wages/i, EX).length > 0, ['no salaries or wages', 'Bonus and staff welfare arise only where staff are employed; no salary or wages head carries an amount.']);
+  need(pl(/^interest received|interest on (fixed|term) dep|interest.*deposit/i, ['income']), bs(/(fixed|term|recurring) deposit|deposits? with bank|\bfd\b|loans? given|loans? (and|&) advances/i), ['no deposit or loan given in the Balance Sheet', 'Interest income is shown, but no deposit or loan given stands in the Balance Sheet to earn it.']);
+  need(pl(/^rent received|rental income/i, ['income']), fa(/land|building|premises|shop|godown/i), ['no land or building in fixed assets', 'Rent is received on a property; none stands in Annexure II.']);
+  need(pl(/^rent$|shop rent|office rent|godown rent/i, ['indirect']).filter(() => fa(/building|premises/i) && !bs(/rent(al)? (advance|deposit)|lease deposit/i)), false, ['own building in fixed assets and no rental deposit', 'Rent is paid although the business holds its own building and no rental deposit is shown; confirm that a rented place is also used.']);
+  need(pl(/discount allowed|commission|brokerage|freight.*outward|packing|delivery/i, ['indirect']), y.r.sales > 0 || y.r.revenue > 0, ['no turnover', 'Selling costs are shown without any turnover.']);
+  need(pl(/freight|cartage|loading|coolie/i, ['direct']), y.r.purchases > 0, ['no purchases', 'Inward freight and handling arise on purchases; none are shown.']);
+  const dup = (re, secs, what) => { const h = pl(re, secs); if (h.length > 1) out.push([h.join(', ') + ': the same expense under ' + h.length + ' heads', 'These heads cover ' + what + '. Keep the ones that are really separate, so that the cost is not split or counted twice.']); };
+  dup(/freight|cartage|loading|coolie/i, ['direct'], 'bringing goods in'); dup(/freight.*outward|transport|distribution|delivery/i, ['indirect'], 'sending goods out');
+  return out;
+}
 function projectYear(c, prev, k, sch, tw, frac) {
   const A = c.assum, pr = prev.r, st = statusOf(c), nat = natureOf(c);
   const isProv = !!A.prov && k === 1, u = [1, 10, 100, 1000].indexOf(+A.round) >= 0 ? +A.round : 10, rn = x => Math.round((+x || 0) / u) * u, fr = frac || 1;
@@ -430,9 +452,9 @@ function projectYear(c, prev, k, sch, tw, frac) {
     if (l.rule && (l.rule !== 'infl' || l.cust) && /^(sales|direct|indirect|income)$/.test(l.sec)) { cust.push(l); continue; } // custom projection rule on this head
     switch (l.sec) {
       case 'sales': cp(l, l.amt * (prev.lines.filter(x => x.sec === 'sales').length > 1 ? sJ(l) : sf), 1); break;
-      case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') || INT_RE.test(l.label || '') ? l.amt : l.amt * sJ(l), 1); break; // interest follows the deposit (which is carried at the same balance), not the turnover
+      case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') || INT_RE.test(l.label || '') || /^interest/i.test(l.label || '') ? l.amt : /^rent/i.test(l.label || '') ? l.amt * (1 + (+A.rentEsc || 0) / 100) : l.amt * sJ(l), 1); break; // interest follows the deposit (which is carried at the same balance), not the turnover
       case 'direct': cp(l, l.amt * sJ(l), 1); break;
-      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : l.amt * eJ(l), 1); break;
+      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : drvOf(l) === 'sales' ? l.amt * sJ(l) * ef : drvOf(l) === 'staff' ? l.amt * eJ({ id: 'staff', fix: l.fix, lock: l.lock }) : l.amt * eJ(l), 1); break; // selling costs follow the turnover; salaries, bonus and welfare move together
       case 'purchases': pPur.push(l); break;
       case 'openStock': case 'closeStock': break;
       case 'debtors': pDeb.push(l); break;
@@ -481,7 +503,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
   if (!(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) {
     const adj = y.lines.filter(l => l.sec === 'indirect' && !l.auto && !l.fix && !l.rule && l.amt > 0), smooth = A.smooth !== false && fr === 1 && !prev.months && g >= 0 && xg >= 0;
     const loG = 1 + Math.min(0.02, xg / 2 || 0.01), hiG = 1 + Math.max(0.12, xg * 2.5), pv = id => { const x = prev.lines.find(q => q.id === id); return x ? +x.amt || 0 : 0; };
-    const bd = adj.map(l => { const p = smooth ? pv(l.id) : 0; return p > 0 ? [rn(p * loG), rn(p * hiG)] : [rn(l.amt * 0.5), rn(l.amt * 1.5)]; });
+    const bd = adj.map(l => { const p = smooth ? pv(l.id) : 0; return p > 0 ? (drvOf(l) === 'sales' ? [rn(p * sf * 0.97), rn(p * sf * 1.03)] : [rn(p * loG), rn(p * hiG)]) : [rn(l.amt * 0.5), rn(l.amt * 1.5)]; });
     adj.forEach((l, i) => { l.amt = Math.min(bd[i][1], Math.max(bd[i][0], l.amt)); });
     if (nat !== 'A' && A.npBand !== false) { /* the 8% to 10% band is for a proprietorship; for a firm or company only the rule that profit does not fall is kept */ const r0 = compute(Object.assign({}, y, { partners: [], cap: { open: 0, add: 0, draw: 0 } }), Object.assign({}, c, { statusOv: 'proprietorship' })), rev = r0.revenue;
       if (rev > 0) { const [lo, hi] = bandOn(c) ? npBand(c) : [0, 100], w = Math.min(0.6, (hi - lo) / 2), PP = 0, pEarn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
@@ -566,6 +588,7 @@ function audit(c, B) {
     yy.lines.filter(l => l.sec === 'bank' && l.amt < 0).forEach(l => add('warn', 'Bank balance is negative — ' + yy.label, l.label + ' ' + inr(l.amt) + '. A credit balance is an overdraft: show under Secured Loans.'));
     if (yy.r.capitalTotal < 0) add('err', 'Negative capital — ' + yy.label, 'Closing capital ' + inr(yy.r.capitalTotal) + '. Review drawings or losses.'); });
   if (r.capOpen < 0) add('warn', 'Opening capital is negative', 'Derived opening capital ' + inr(r.capOpen) + '. Lock a realistic opening capital or correct the asset/liability anchors.');
+  senseChecks(c, B).forEach(m => add('warn', m[0], m[1]));
   // later years: interest on term deposits must agree with the deposits held at the start of that year
   B.Y.forEach((yy, i) => { if (!i) return; const P = B.Y[i - 1].lines, isI = l => l.sec === 'income' && (/^(fdInt|fdAutoInt)$/.test(l.key || '') || (FD_RE.test(l.label || '') && /interest/i.test(l.label || ''))), isD = l => l.sec !== 'income' && l.sec !== 'indirect' && (/^(fd|fdAuto)$/.test(l.key || '') || FD_RE.test(l.label || ''));
     const ii = sum(yy.lines.filter(isI).map(l => l.amt)), dd = sum(P.filter(isD).map(l => l.amt)), rt = dd > 0 ? ii / dd * 100 : 0;
