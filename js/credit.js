@@ -2,11 +2,11 @@
 'use strict';
 const SCHEMES = {
   general: { n: 'General MSME Bank Loan', margin: 25, wcMargin: 25, note: 'Standard bank margin: 25% on fixed assets and on working capital.' },
-  pmegp: { n: 'PMEGP', margin: 10, wcMargin: 10, note: 'Margin money subsidy 15% / 25% (general, urban / rural) or 25% / 35% (special category, urban / rural). Own contribution 10% (general) or 5% (special). Subsidy is held in a term deposit for 3 years and then adjusted against the loan; no interest is charged on that portion meanwhile. Ceiling on project cost: Rs. 50 lakh manufacturing, Rs. 20 lakh service.' },
-  mudra: { n: 'PM Mudra Yojana (PMMY)', margin: 10, wcMargin: 10, note: 'Shishu up to Rs. 50,000 · Kishor up to Rs. 5 lakh · Tarun up to Rs. 10 lakh · Tarun Plus up to Rs. 20 lakh. Collateral-free.' },
-  cgtmse: { n: 'CGTMSE-covered Collateral-free Loan', margin: 25, wcMargin: 25, cgFee: 0.85, note: 'Collateral-free credit up to Rs. 5 crore under guarantee cover. Annual guarantee fee (default 0.85% of the outstanding, editable) is charged to the Profit & Loss side.' }
+  pmegp: { n: 'PMEGP', margin: 10, wcMargin: 10, note: 'Margin money subsidy 15% / 25% (general, urban / rural) or 25% / 35% (special category, urban / rural). Own contribution 10% (general) or 5% (special). Subsidy is held in a term deposit for 3 years and then adjusted against the loan; no interest is charged on that portion meanwhile. Ceiling on project cost: ₹ 50 lakh manufacturing, ₹ 20 lakh service.' },
+  mudra: { n: 'PM Mudra Yojana (PMMY)', margin: 10, wcMargin: 10, note: 'Shishu up to ₹ 50,000 · Kishor up to ₹ 5 lakh · Tarun up to ₹ 10 lakh · Tarun Plus up to ₹ 20 lakh. Collateral-free.' },
+  cgtmse: { n: 'CGTMSE-covered Collateral-free Loan', margin: 25, wcMargin: 25, cgFee: 0.85, note: 'Collateral-free credit up to ₹ 5 crore under guarantee cover. Annual guarantee fee (default 0.85% of the outstanding, editable) is charged to the Profit & Loss side.' }
 };
-const mudraCat = v => v <= 0 ? '-' : v <= 50000 ? 'Shishu' : v <= 500000 ? 'Kishor' : v <= 1000000 ? 'Tarun' : v <= 2000000 ? 'Tarun Plus' : 'Above the Mudra ceiling of Rs. 20 lakh';
+const mudraCat = v => v <= 0 ? '-' : v <= 50000 ? 'Shishu' : v <= 500000 ? 'Kishor' : v <= 1000000 ? 'Tarun' : v <= 2000000 ? 'Tarun Plus' : 'Above the Mudra ceiling of ₹ 20 lakh';
 function projDefaults(c) {
   c.proj = Object.assign({ bizMode: 'existing', /* never 'new' by default: opening the project report or exporting must not change the statements */ facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null }, c.proj || {});
   return c.proj;
@@ -26,15 +26,15 @@ function meansOfFinance(c, B) {
   const p = projDefaults(c), S = SCHEMES[p.scheme], cost = projectCost(c, B), F = sum(cost.filter(x => x.type !== 'wc').map(x => x.amt)), W = sum(cost.filter(x => x.type === 'wc').map(x => x.amt)), total = F + W;
   let mF = blank(p.marginPct) ? S.margin : +p.marginPct, mW = blank(p.marginPct) ? S.wcMargin : +p.marginPct, subPct = 0; const notes = [];
   if (p.scheme === 'pmegp') { const sp = p.cat === 'special', ru = p.area === 'rural'; mF = mW = sp ? 5 : 10; subPct = sp ? (ru ? 35 : 25) : (ru ? 25 : 15);
-    const cap = natureOf(c) === 'S' ? 2000000 : 5000000; if (total > cap) notes.push('Project cost exceeds the PMEGP ceiling of Rs. ' + inr(cap) + ' for this activity; subsidy is computed on the ceiling.'); }
+    const cap = natureOf(c) === 'S' ? 2000000 : 5000000; if (total > cap) notes.push('Project cost exceeds the PMEGP ceiling of ₹ ' + inr(cap) + ' for this activity; subsidy is computed on the ceiling.'); }
   const wantTL = p.facility !== 'WC', wantWC = p.facility !== 'TL';
   const r10 = v => Math.round(v / 10) * 10; /* loan amounts in tens */ let tl = wantTL ? r10(F * (1 - mF / 100)) : 0, wcl = wantWC ? r10(W * (1 - mW / 100)) : 0; const ol = ownLoans(c);
   let other = 0; if (ol.length && !(p.cost && p.cost.length)) { const a = agg(B, 0); tl = R(a.tl); wcl = R(a.od); other = R(a.creditors + a.otherCL + a.unsecured); notes.push('Existing unit: assets and their financing are shown as per the Balance Sheet for ' + a.label + '.'); }
   else if (ol.length) { tl = sum(ol.filter(l => l.kind !== 'OD').map(l => +l.amount)); wcl = sum(ol.filter(l => l.kind === 'OD').map(l => +l.amount)); notes.push('Bank finance is shown as per the loans entered under Financials - Loans.'); }
   let subsidy = 0;
   if (subPct) { const cap = natureOf(c) === 'S' ? 2000000 : 5000000; subsidy = Math.min(R(Math.min(total, cap) * subPct / 100), tl || wcl); }
-  if (p.scheme === 'mudra') { notes.push('Mudra category for a total loan of Rs. ' + inr(tl + wcl) + ': ' + mudraCat(tl + wcl) + '.'); if (tl + wcl <= 50000) notes.push('Shishu loans normally carry nil margin.'); }
-  if (p.scheme === 'cgtmse' && tl + wcl > 50000000) notes.push('Loan exceeds the Rs. 5 crore guarantee ceiling.');
+  if (p.scheme === 'mudra') { notes.push('Mudra category for a total loan of ₹ ' + inr(tl + wcl) + ': ' + mudraCat(tl + wcl) + '.'); if (tl + wcl <= 50000) notes.push('Shishu loans normally carry nil margin.'); }
+  if (p.scheme === 'cgtmse' && tl + wcl > 50000000) notes.push('Loan exceeds the ₹ 5 crore guarantee ceiling.');
   const own = total - tl - wcl - other;
   return { cost, F, W, total, tl, wcl, other, own, ownPct: total ? own / total * 100 : 0, subsidy, subPct, mF, mW, notes, scheme: S };
 }

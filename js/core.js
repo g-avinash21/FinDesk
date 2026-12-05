@@ -469,7 +469,7 @@ function senseChecks(c, B) {
   dup(/freight|cartage|loading|coolie/i, ['direct'], 'bringing goods in'); dup(/freight.*outward|transport|distribution|delivery/i, ['indirect'], 'sending goods out');
   return out;
 }
-// A loan already in the books, with no repayment schedule entered, still gets repaid: it runs off in equal yearly instalments (3 years up to Rs. 5 lakh, 5 years up to Rs. 25 lakh, 7 years beyond)
+// A loan already in the books, with no repayment schedule entered, still gets repaid: it runs off in equal yearly instalments (3 years up to ₹ 5 lakh, 5 years up to ₹ 25 lakh, 7 years beyond)
 // and the interest on it falls with the balance. OD / CC limits and money from partners, directors, relatives and friends stay as they are.
 const LENDER_RE = /bank|nbfc|financ|credit card|hire purchase|leasing|\b(term|vehicle|car|auto|gold|housing|home|personal|business|machinery|equipment|education|mortgage|property) loan|loan against|\bemi\b/i;
 const oldLoan = l => !l.auto && l.amt >= 0 && l.key !== 'odAuto' && !ODRE.test(l.label || '') && (l.sec === 'secured' || (l.sec === 'unsecured' && LENDER_RE.test(l.label || '')));
