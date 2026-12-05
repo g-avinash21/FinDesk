@@ -623,7 +623,7 @@ function typedYear(c, y, ov) { let ch = 0;
   if (!ch) return; rebalance(y, c);
   y.typed = ch; y.r = compute(y, c); }
 function buildYears(c, tw) {
-  tw = tw || {}; c.assum.prov = true; // the order is always: financial year, then the provisional year, then the projected years
+  tw = tw || {}; c.assum.prov = c.assum.years !== 0; // the order is always: financial year, then the provisional year, then the projected years; with projected years set to none, only the financial year is prepared
   const A = c.assum, n = Math.min(10, Math.max(0, +A.years || 0)) + (A.prov ? 1 : 0);
   const sch = c.loans.map(l => ({ l, s: loanSched(Object.assign({}, l, { rate: (+l.rate || 0) + (tw.rate || 0) }), n + 2) }));
   const b = c.mode === 'synth' ? synth(c) : resolveBase(c, sch);
