@@ -33,3 +33,5 @@ Offline HTML/JavaScript workbench for Indian financial statements, CMA data and 
 - Update the `BUILD` constant in `js/ui.js` (the "Last updated" stamp).
 - Run `powershell -File build.ps1` to regenerate `FinDesk.html`.
 - Check all three sample clients on every screen, and re-verify the Excel export against the screen when the engine, `stmtModel` or `excel.js` changes.
+
+16. Projected years can be None: only the financial year is prepared and the CMA / Project report options are hidden (hasProj). No amount is negative; drawings never exceed opening capital, capital brought in and the profit of the year (the rest stays as cash in hand). ankCheck (js/core.js) is the one-press bank reading shown on top of Checks.

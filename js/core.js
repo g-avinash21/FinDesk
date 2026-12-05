@@ -369,7 +369,7 @@ function synth(c) {
   const veh = sum(far.rows.filter(b => /vehicle|car\b|lorry|truck/i.test(b.name)).map(b => b.gross)), mach = sum(far.rows.filter(b => /plant|machin/i.test(b.name)).map(b => b.gross));
   if (!rz && veh > 0 && ind.id !== 'transport') { commit('fuel', K.fuel[1], veh * J('fuel', .07, .11), 'linked'); commit('vehIns', 'Vehicle Insurance', veh * J('vi', .018, .026), 'linked'); }
   if (!rz && mach > 0 && nat !== 'T' && !(ind.ex || []).some(e => /machin/i.test(e[0]))) commit('machRep', 'Machinery Repairs & Maintenance', mach * J('mr', .022, .038), 'linked');
-  if (PT_KEY in ov || indHeads0(ind, s).some(h => /^professional tax$/i.test(h.label))) commit(PT_KEY, 'Professional Tax', PT_YEAR, 'linked');
+  if (PT_KEY in ov || tot > 0 && indHeads0(ind, s).some(h => /^professional tax$/i.test(h.label))) commit(PT_KEY, 'Professional Tax', PT_YEAR, 'linked');
   if ((tot >= 4000000 && !rz) || 'acc' in ov) commit('acc', K.acc[1], Math.round((15000 + tot * 0.0007 * J('acc', .7, 1.2)) / 500) * 500, 'linked');
   let auditFee = 0; if (((tot >= 10000000 || a.audit) && !rz) || 'audit' in ov) auditFee = commit('audit', K.audit[1], Math.round((20000 + tot * 0.0005) * J('aud', .9, 1.15) / 500) * 500, 'linked');
   ['gstFee', 'itcWO', 'procFee', 'intLoan', 'intOD'].forEach(k => { if (k in ov) commit(k, K[k][1], 0, 'doc'); });
@@ -435,6 +435,7 @@ function synth(c) {
   else if (!capLock) openCap = r2(r.assets - otherLiab - np - add + draw);
   else { openCap = +ov.capOpen; const gap0 = r2(openCap + np + add - draw + otherLiab - r.assets), cashL = lines.find(l => l.key === 'cash'); /* with the opening capital given, cash in hand balances; the bank balance only when cash cannot */ let g = gap0; if (cashL && !cashL.lock) { const v = Math.max(0, r2(cashL.amt + g)); g = r2(g - (v - cashL.amt)); cashL.amt = v; } /* cash is never negative: what it cannot take goes to the bank balance, and to drawings only when both are fixed */ if (Math.abs(g) >= 0.5) { if (!bankLock) bankLine.amt = r2(bankLine.amt + g); else draw = r2(draw + g); } }
   if (!capLock && !bankLock && nat !== 'A') { /* a derived capital is never negative: the shortfall is held as bank balance */ const sh = isNew ? -add : -openCap; if (sh > 0) { bankLine.amt = r2(bankLine.amt + sh); if (isNew) { add = 0; y.cap.add = 0; } else openCap = 0; } }
+  if (nat !== 'A') { /* drawings are never negative and never more than the capital there is to draw on (opening capital, capital brought in, profit of the year): the rest stays as cash in hand */ if (draw < 0) { add = r2(add - draw); draw = 0; y.cap.add = add; } const room = Math.max(0, r2(openCap + np + add)); if (draw > room + 0.5) { const ex = r2(draw - room), cl = lines.find(l => l.key === 'cash'); draw = room; if (cl && !cl.lock) cl.amt = r2(cl.amt + ex); else bankLine.amt = r2(bankLine.amt + ex); y.drawCap = ex; } }
   y.capPlug = capLock ? (bankLock ? 'draw' : 'bank') : isNew ? 'capAdd' : 'capOpen';
   if (st === 'partnership') {
     const ps = (s.partners && s.partners.length ? s.partners : [{ name: 'Partner A', ratio: 50 }, { name: 'Partner B', ratio: 50 }]), tr = ps.reduce((x, p) => x + (+p.ratio || 0), 0) || 1; let ao = 0, ad = 0, aa = 0;
@@ -606,8 +607,8 @@ function projectYear(c, prev, k, sch, tw, frac) {
     y.partners = pr.partners.map(p => ({ name: p.name, ratio: p.ratio, fixed: p.fixed, curOpen: p.curClose, add: R(sl.capAdd * p.ratio / trr), draw: 0, intRate: blank(p.intRate) ? p.intRate : p.intRate * fr, rem: rn(p.rem * fr), working: p.working }));
     const r0 = compute(y, c);
     if (A.remMax) { const t = sum(y.partners.map(p => p.rem)) || 1, mx = Math.floor(r0.maxRem / 1000) * 1000; y.partners.forEach(p => { p.rem = Math.floor(mx * p.rem / t / 100) * 100; }); }
-    const r1 = compute(y, c); y.partners.forEach((p, i) => { p.draw = rn(Math.max(0, r1.partners[i].int + r1.partners[i].rem + r1.partners[i].share) * dp); });
-  } else { y.cap = { open: pr.capClose, add: sl.capAdd, draw: 0 }; const r1 = compute(y, c); y.cap.draw = rn(Math.max(0, r1.np) * dp); }
+    const r1 = compute(y, c); y.partners.forEach((p, i) => { const e = r1.partners[i].int + r1.partners[i].rem + r1.partners[i].share; p.draw = Math.min(rn(Math.max(0, e) * dp), Math.max(0, Math.floor(((+p.fixed || 0) + (+p.curOpen || 0) + (+p.add || 0) + e) / 10) * 10)); });
+  } else { y.cap = { open: pr.capClose, add: sl.capAdd, draw: 0 }; const r1 = compute(y, c); y.cap.draw = Math.min(rn(Math.max(0, r1.np) * dp), Math.max(0, Math.floor((pr.capClose + sl.capAdd + r1.np) / 10) * 10)); /* never more than the capital there is to draw on */ }
   const r = compute(y, c), gap = r2(r.liab - r.assets);
   if (gap >= 0) { const capB = Math.max(50000, r.revenue / fr * 0.05), ex = A.sweep !== true ? 0 : Math.floor((gap - capB) / 10000) * 10000; // deposits and the interest on them are carried as per the last actual figures; surplus cash is moved to new term deposits only when the user asks for it
     if (ex >= 50000) { const f = y.lines.find(l => l.key === 'fdAuto'); if (f) f.amt += ex; else y.lines.push({ id: 'fdAuto', key: 'fdAuto', sec: 'invest', label: 'Term Deposits with Bank', amt: ex, src: 'proj' }); bankLine.amt = r2(gap - ex); } else bankLine.amt = gap; } else coverShort(y, -gap);
@@ -785,7 +786,7 @@ function audit(c, B) {
   if (y.capNote) add('info', 'Expense heads held to realistic amounts', y.capNote[0] === 'gp' ? 'The ticked heads could not realistically carry ' + inr(y.capNote[1]) + ' more, so that sum is shown as cost of goods (a lower gross profit) and net profit stays on target. Tick more heads if the business has them.' : 'The ticked heads could not realistically carry ' + inr(y.capNote[1]) + ' more, and the gross profit is as given, so net profit is higher than the target by that sum. Tick more heads, lower the gross profit %, or raise the net profit target.');
   if (y.squeezed) add('warn', 'Fixed commitments exceed the industry expense budget', 'Rent, interest and depreciation leave too little for operating heads at the target NP%; net profit has been allowed to fall. Lower the NP% or revisit the anchors.');
   if (nat !== 'A' && r.np > 0 && r.draw > r.np) add('info', 'Drawings exceed the year\'s profit', 'Drawings ' + inr(r.draw) + ' vs profit ' + inr(r.np) + '; capital is being eroded.');
-  const ds = dscrSet(B); ds.rows.filter(a => a.dscr < 1.25).forEach(a => add('warn', 'DSCR below 1.25 - ' + a.label, 'DSCR ' + a.dscr.toFixed(2) + ' (accruals ' + inr(a.accr) + ' vs debt service ' + inr(a.service) + ').'));
+  B.Y.forEach(yy => { if (yy.drawCap) add('info', 'Drawings held to the capital available - ' + yy.label, 'Drawings cannot be more than the opening capital, the capital brought in and the profit of the year. ' + inr(yy.drawCap) + ' more was asked for and is left as cash in hand.'); }); const ds = dscrSet(B); ds.rows.filter(a => a.dscr < 1.25).forEach(a => add('warn', 'DSCR below 1.25 - ' + a.label, 'DSCR ' + a.dscr.toFixed(2) + ' (accruals ' + inr(a.accr) + ' vs debt service ' + inr(a.service) + ').'));
   if (nat !== 'A') { const sh = ds.rows.filter(a => a.draw > 0 && a.accr - a.draw < a.service); if (sh.length) add('warn', 'Drawings leave too little for the instalments - ' + sh[0].label, 'Cash accruals ' + inr(sh[0].accr) + ' less drawings ' + inr(sh[0].draw) + ' leave ' + inr(sh[0].accr - sh[0].draw) + ' against debt service of ' + inr(sh[0].service) + (sh.length > 1 ? ' (and in ' + (sh.length - 1) + ' more year(s))' : '') + '. A bank reads repayment capacity after what the owners take out; reduce drawings or lengthen the repayment period.'); }
   if (ds.rows.length && ds.min >= 1.25) add('ok', 'DSCR at or above 1.25 in every year', 'Minimum ' + ds.min.toFixed(2) + ', average ' + ds.avg.toFixed(2) + ' across ' + ds.rows.length + ' year(s).');
   B.Y.forEach(yy => { const od = yy.lines.find(l => l.key === 'odAuto'); if (od) add('warn', 'Projected cash shortfall - ' + yy.label, 'Funds fall short by ' + inr(od.amt) + '; shown as Bank OD requirement. Reduce drawings or arrange a working-capital limit.'); });
@@ -793,4 +794,40 @@ function audit(c, B) {
   if (typeof verifyAll === 'function') { const V = verifyAll(c, B); B.verify = V; V.fails.slice(0, 6).forEach(f => add('err', 'Double-check: a working does not agree', f + ' Do not submit until this is cleared.')); if (!V.off && !V.fails.length) add('ok', 'Double-check passed', V.n + ' workings were worked out a second time with exact arithmetic (totals, depreciation, capital, loan schedules, CMA groupings, DSCR and ratios) and all agree.'); }
   const o = { err: 0, warn: 1, info: 2, ok: 3 }; out.sort((a, b) => o[a.sev] - o[b.sev]);
   return out;
+}
+
+/* ---------- bank file check: what a bank reads first in a loan file, on one press ---------- */
+function bankCheck(c, B) {
+  const out = [], add = (sev, t, d) => out.push({ sev, t, d }), all = B.Y.map((y, i) => agg(B, i)), pc = v => (Math.round(v * 10) / 10).toFixed(1) + '%', x2 = v => v.toFixed(2);
+  const errs = (B.audit || []).filter(a => a.sev === 'err');
+  if (errs.length) add('err', 'Clear the errors first', errs.length + (errs.length === 1 ? ' error is' : ' errors are') + ' listed in the checks below (' + errs.slice(0, 3).map(e => e.t).join('; ') + '). A file with an error should not go to the bank.');
+  const ds = dscrSet(B);
+  if (ds.rows.length) { const low = ds.rows.filter(a => a.dscr < 1.25);
+    if (low.length) add('err', 'DSCR below 1.25', low.map(a => a.label + ' ' + x2(a.dscr)).join(', ') + '. The profit of these years does not cover the instalments and interest with a margin. Lengthen the repayment period, reduce the loan or reduce drawings.');
+    else if (ds.avg < 1.5) add('warn', 'Average DSCR is ' + x2(ds.avg), 'Banks are comfortable at 1.50 and above; between 1.25 and 1.50 they ask questions. A longer repayment period improves it.');
+    else add('ok', 'DSCR', 'Average ' + x2(ds.avg) + ', lowest ' + x2(ds.min) + '.'); }
+  const cr = all.filter(a => a.cl > 0).map(a => ({ a, v: a.ca / a.cl })), crLow = cr.filter(x => x.v < 1.33);
+  if (crLow.some(x => x.v < 1)) add('err', 'Current ratio below 1', crLow.filter(x => x.v < 1).map(x => x.a.label + ' ' + x2(x.v)).join(', ') + '. Current liabilities are more than current assets: short-term money is funding long-term use.');
+  if (crLow.some(x => x.v >= 1)) add('warn', 'Current ratio below 1.33', crLow.filter(x => x.v >= 1).map(x => x.a.label + ' ' + x2(x.v)).join(', ') + '. Banks look for 1.33 (the owner bringing a quarter of the working capital gap).');
+  if (cr.length && !crLow.length) add('ok', 'Current ratio', 'At or above 1.33 in every year (lowest ' + x2(Math.min.apply(null, cr.map(x => x.v))) + ').');
+  const lev = all.map(a => ({ a, tol: a.unsecured + a.tl + a.od + a.creditors + a.otherCL, tnw: a.capital })), neg = lev.filter(x => x.tnw <= 0), high = lev.filter(x => x.tnw > 0 && x.tol / x.tnw > 4);
+  if (neg.length) add('err', 'Net worth is nil or negative', neg.map(x => x.a.label).join(', ') + '. Bring in capital or reduce drawings before applying.');
+  if (high.length) add(high.some(x => x.tol / x.tnw > 5) ? 'err' : 'warn', 'Outside liabilities are high against net worth (TOL / TNW)', high.map(x => x.a.label + ' ' + x2(x.tol / x.tnw)).join(', ') + '. Banks look for 4 or less and seldom accept above 5.');
+  if (!neg.length && !high.length) add('ok', 'TOL / TNW', 'Within 4 in every year.');
+  const fall = lev.filter((x, i) => i && x.a.kind === 'Projected' && x.tnw < lev[i - 1].tnw - 0.5);
+  if (fall.length) add('warn', 'Net worth falls', fall.map(x => x.a.label).join(', ') + '. Drawings are more than the profit of the year; a bank expects the owner\'s stake to build up.');
+  const jump = [], drop = []; all.forEach((a, i) => { if (!i || a.kind === 'Actual' || !(all[i - 1].revenue > 0)) return; const g = (a.revenue / all[i - 1].revenue - 1) * 100; if (g > 30) jump.push(a.label + ' ' + pc(g)); else if (g < -0.05) drop.push(a.label + ' ' + pc(g)); });
+  if (jump.length) add('warn', 'Sales growth above 30% in a year', jump.join(', ') + '. Be ready with the basis (orders in hand, new capacity, new outlets); growth far above the past is discounted.');
+  if (drop.length) add('warn', 'Sales fall', drop.join(', ') + '. A falling year in a loan file needs an explanation.');
+  const b0 = all[0], n0 = b0.revenue > 0 ? b0.np / b0.revenue * 100 : null, sw = n0 === null ? [] : all.filter((a, i) => i && a.revenue > 0 && Math.abs(a.np / a.revenue * 100 - n0) > 5);
+  if (sw.length) add('warn', 'Net profit ratio moves away from the last accounts', pc(n0) + ' in ' + b0.label + '; ' + sw.map(a => a.label + ' ' + pc(a.np / a.revenue * 100)).join(', ') + '. The bank compares the projections with the filed accounts.');
+  const loss = all.filter(a => a.np < 0); if (loss.length) add('err', 'Loss shown', loss.map(a => a.label).join(', ') + '.');
+  const odHi = all.filter((a, i) => i && a.od > 0 && a.sales > 0 && a.od > a.sales * 0.2 + 0.5);
+  if (odHi.length) add('warn', 'Working capital borrowing above one fifth of turnover', odHi.map(a => a.label + ' ' + pc(a.od / a.sales * 100)).join(', ') + '. Small limits are normally fixed at 20% of the accepted turnover; above that the bank works it out from stock and receivables.');
+  const days = (v, base) => base > 0 ? v / base * 365 : 0, hd = []; all.forEach((a, i) => { if (!i) return; const d0 = days(b0.debtors, b0.revenue), d1 = days(a.debtors, a.revenue), s0 = days(b0.stock, b0.cogs), s1 = days(a.stock, a.cogs); if (Math.abs(d1 - d0) > 30) hd.push(a.label + ': receivables ' + Math.round(d0) + ' to ' + Math.round(d1) + ' days'); if (Math.abs(s1 - s0) > 30) hd.push(a.label + ': stock ' + Math.round(s0) + ' to ' + Math.round(s1) + ' days'); });
+  if (hd.length) add('warn', 'Holding periods change', hd.slice(0, 4).join('; ') + '. Stock and receivable days should stay near the past unless there is a reason.');
+  const cover = all.filter(a => a.intTL + a.intOD > 0 && a.pbdit < (a.intTL + a.intOD) * 1.5); if (cover.length) add('warn', 'Profit barely covers the interest', cover.map(a => a.label + ' ' + x2(a.pbdit / (a.intTL + a.intOD)) + ' times').join(', ') + '.');
+  const bad = out.filter(o => o.sev === 'err').length, chk = out.filter(o => o.sev === 'warn').length;
+  return { items: out, bad, chk, verdict: bad ? 'Not ready: ' + bad + (bad === 1 ? ' point' : ' points') + ' must be set right' + (chk ? ', ' + chk + ' to look at' : '') + '.' : chk ? 'Can go with explanations: ' + chk + (chk === 1 ? ' point' : ' points') + ' the bank is likely to ask about.' : 'Ready: nothing here that a bank would normally question.',
+    ready: ['Turnover of the financial year agrees with the GST returns and the income-tax return filed.', 'Provisional figures agree with the bank statements and GST returns up to that date.', 'Name, address and PAN read the same on PAN, GST registration, Udyam registration and the bank account.', 'Stock and receivables agree with the stock and book-debt statement given to the bank.', 'Balances of existing loans agree with the loan statements.', 'Quotations are in hand for every asset to be bought with the loan.'] };
 }
