@@ -475,12 +475,16 @@ const LENDER_RE = /bank|nbfc|financ|credit card|hire purchase|leasing|\b(term|ve
 const oldLoan = l => !l.auto && l.amt >= 0 && l.key !== 'odAuto' && !ODRE.test(l.label || '') && (l.sec === 'secured' || (l.sec === 'unsecured' && LENDER_RE.test(l.label || '')));
 const oldInt = l => l.sec === 'indirect' && !l.auto && !l.rule && /interest/i.test(l.label || '') && !ODRE.test(l.label || '') && !/unsecured|partner|director|relative|friend|capital|delay|late|gst|tds|tax/i.test(l.label || '') && (l.key === 'intLoan' || /loan|bank|financ|borrow/i.test(l.label || ''));
 const oldTenor = v => v <= 500000 ? 3 : v <= 2500000 ? 5 : 7;
+/* sales growth: one rate, or a range (minimum and maximum) within which each projected year takes its own rate; the provisional year takes the minimum */
+function gRange(A) { if (blank(A.gMin) || blank(A.gMax)) return null; const a = Math.max(0, Math.min(100, +A.gMin || 0)), b = Math.max(0, Math.min(100, +A.gMax || 0)); return [Math.min(a, b), Math.max(a, b)]; }
+function gWord(A) { const r = gRange(A); return r ? (r[0] === r[1] ? String(r[0]) : r[0] + '% to ' + r[1]) : String(+A.g || 0); }
 function projectYear(c, prev, k, sch, tw, frac) {
   const A = c.assum, pr = prev.r, st = statusOf(c), nat = natureOf(c);
   const isProv = !!A.prov && k === 1, u = [1, 10, 100, 1000].indexOf(+A.round) >= 0 ? +A.round : 10, rn = x => Math.round((+x || 0) / u) * u, fr = frac || 1;
   const jOn = A.jitter !== false, jit = (id, amp) => jOn ? (seedRand((c.id || '') + '|' + (A.seed || 0) + '|' + k + '|' + id)() * 2 - 1) * amp : 0;
-  let g = (A.growth && !blank(A.growth[k - 1]) ? +A.growth[k - 1] : +A.g || 0) / 100; const t1 = k === 1;
-  if (isProv && (!A.growth || blank(A.growth[0]))) g = Math.max(-0.08, Math.min(0.08, g)); // provisional year stays close to the last actuals
+  const gR = gRange(A), gAuto = gR ? (isProv ? gR[0] : Math.round((gR[0] + seedRand((c.id || '') + '|' + (A.seed || 0) + '|g|' + k)() * (gR[1] - gR[0])) * 2) / 2) : +A.g || 0; /* within the range, to the nearest half per cent */
+  let g = (A.growth && !blank(A.growth[k - 1]) ? +A.growth[k - 1] : gAuto) / 100; const t1 = k === 1;
+  if (isProv && !gR && (!A.growth || blank(A.growth[0]))) g = Math.max(-0.08, Math.min(0.08, g)); // provisional year stays close to the last actuals
   const hasTr = pr.purchases > 0 || pr.closeStock > 0 || pr.openStock > 0;
   const sf = (1 + g) * (t1 && tw.sales ? tw.sales : 1), ef = (t1 && tw.exp ? tw.exp : 1) * (t1 && tw.dc && !hasTr ? tw.dc : 1), xg = (+A.expG || 0) / 100, eg = (1 + xg) * ef;
   const amp = isProv ? 0.3 : 0.55, eJ = l => l.fix || l.lock ? eg : (1 + (isProv ? Math.max(-0.08, Math.min(0.08, xg * (1 + jit(l.id, amp)))) : xg * (1 + jit(l.id, amp)))) * ef, sJ = l => sf * (1 + jit(l.id, 0.012));

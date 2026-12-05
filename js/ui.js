@@ -34,7 +34,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '5 Dec 2026, 7:59 AM'; // shown in the footer; change when the app is updated
+const BUILD = '5 Dec 2026, 8:06 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -163,7 +163,7 @@ const HANDBOOK = [
     "The quick start and EZ mode create the loans for you from the amount asked for.", "A loan standing in the books without a schedule here is still repaid year by year (section 20). Enter its schedule for the exact instalments."]],
   ["12. CMA data", [
     "More, then CMA. CMA Data (full report) is one document: cover, CMA at a Glance, Forms II to VI, ratio analysis, DSCR, sensitivity, assumptions and loan repayment schedules. The other tabs show one form at a time.",
-    "Assumptions tab: sales growth, holding periods of stock, receivables and creditors, and the drawing power margins (25% on stock and 40% on receivables unless changed).",
+    "Sales growth can be one rate or a range: fill minimum and maximum (for example 12 and 20) on the Assumptions tab, and each projected year grows by a rate within that range. Regenerate picks a fresh set.", "Assumptions tab: sales growth, holding periods of stock, receivables and creditors, and the drawing power margins (25% on stock and 40% on receivables unless changed).",
     "Form V works out the maximum permissible bank finance and the drawing power, and shows any borrowing in excess of it.",
     "The ratio page carries a short comment on repayment capacity, liquidity and outside liabilities, written from the figures themselves."]],
   ["13. Project report", [

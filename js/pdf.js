@@ -8,6 +8,7 @@ const PDFX = (() => {
   const cs = el => getComputedStyle(el), px = v => parseFloat(v) || 0;
   const hidden = el => el.nodeType === 1 && (SKIP.test(el.tagName) || el.classList.contains('no-print') || el.classList.contains('badge') || el.classList.contains('flash') || el.classList.contains('wmk') || (el.tagName === 'INPUT' && /checkbox|radio|file|hidden/.test(el.type)));
   const isBlock = el => el.nodeType === 1 && (BLOCK.test(el.tagName) || /^(block|grid|flex|table|list-item)$/.test(cs(el).display)) && el.tagName !== 'INPUT' && el.tagName !== 'SELECT';
+  let TSEQ = 0, BRK = null; /* tables are numbered in order; BRK says after which rows a page ends, so the table is closed with a line there and opened with one on the next page */
   const tidy = s => s.replace(/ /g, ' ');
   /* inline content of an element as text runs */
   function runs(el, st, pre) {
@@ -55,6 +56,9 @@ const PDFX = (() => {
       row.forEach((c, ci) => { const b = c.border = c.border.slice(); if (tbB.l && ci === 0) b[0] = true; if (tbB.t && ri === 0) b[1] = true; if (tbB.r && ci + (c.colSpan || 1) >= N) b[2] = true; if (tbB.b && ri + (c.rowSpan || 1) >= grid.length) b[3] = true; }); });
     const padH = 3.5, usable = Math.max(60, avail - N * padH * 2 - (N + 1) * 0.6);
     let widths; if (wRow) { const tot = wRow.reduce((s, c) => s + c._w, 0), full = tb.offsetWidth >= tb.parentElement.clientWidth * 0.9 || tot * PT > usable; const sc = full ? usable / tot : PT; widths = wRow.map(c => Math.max(8, c._w * sc - (full ? 0 : padH * 2))); } else widths = Array(N).fill('*');
+    const tid = TSEQ++, brk = BRK && BRK[tid];
+    grid.forEach((row, ri) => { const f = row.find(c => !c._ph && c.text && (typeof c.text !== 'string' || c.text.trim())); if (f) f.id = 't' + tid + '_' + ri;
+      if (brk && brk.has(ri)) { row.forEach(c => { c.border = c.border.slice(); c.border[3] = true; }); if (!head && grid[ri + 1]) grid[ri + 1].forEach(c => { c.border = c.border.slice(); c.border[1] = true; }); } });
     grid.forEach(row => row.forEach(c => { delete c._w; delete c._ph; }));
     const tight = k < 0.7;
     return { table: { headerRows: head && head < grid.length ? head : 0, dontBreakRows: true, keepWithHeaderRows: head ? 1 : 0, widths, body: grid }, margin: [0, 2, 0, 6],
@@ -87,7 +91,7 @@ const PDFX = (() => {
   }
   function build(root, km) {
     const sheets = [...root.querySelectorAll('.sheet')].filter(s => !s.closest('.no-print') && cs(s).display !== 'none'); if (!sheets.length) return null;
-    const content = [], wide = []; let bg = null, first = null; km = km || {};
+    const content = [], wide = []; let bg = null, first = null; km = km || {}; TSEQ = 0;
     sheets.forEach((sh, i) => {
       const land = sh.classList.contains('wide') || sh.classList.contains('anx'), cover = sh.classList.contains('cover'), M = 34, avail = (land ? 841.89 : 595.28) - 2 * M, k = (land && sh.classList.contains('wide') ? 0.66 : PT) * (km[i] || 1);
       let part;
@@ -104,13 +108,17 @@ const PDFX = (() => {
       defaultStyle: { font: 'Roboto', fontSize: 9, color: '#000' }, info: { title: document.title || 'Fin Desk', creator: 'Fin Desk' } };
   }
   /* a landscape sheet that runs a little over one page is set slightly smaller and written again, so a form is not left with a few rows on a page of their own; a heading is never left alone at the foot of a page */
-  async function blob(root) { root = root || document.querySelector('main'); const km = {}; let out = null;
-    for (let pass = 0; pass < 6; pass++) { const dd = build(root, km); if (!dd) throw new Error('nothing to save on this screen'); const spans = {}, used = new Set(), wide = dd._wide; let total = 0; delete dd._wide; dd.footer = (pg, count) => { total = count; return null; };
-      dd.pageBreakBefore = (n, following) => { (n.pageNumbers || []).forEach(q => used.add(q)); if (n.id && n.id.charAt(0) === 's') { const i = n.id.slice(1).split('_')[0]; spans[i] = spans[i] || new Set(); (n.pageNumbers || []).forEach(q => spans[i].add(q)); } return n.headlineLevel === 1 && following.length === 0; };
+  async function blob(root) { root = root || document.querySelector('main'); const km = {}; let out = null, lined = false; BRK = null;
+    for (let pass = 0; pass < 6; pass++) { const dd = build(root, km); if (!dd) throw new Error('nothing to save on this screen'); const spans = {}, used = new Set(), rowPg = {}, wide = dd._wide; let total = 0; delete dd._wide; dd.footer = (pg, count) => { total = count; return null; };
+      dd.pageBreakBefore = (n, following) => { (n.pageNumbers || []).forEach(q => used.add(q)); if (n.id && n.id.charAt(0) === 't' && n.pageNumbers && n.pageNumbers.length) { const q = n.id.slice(1).split('_'); (rowPg[q[0]] = rowPg[q[0]] || []).push([+q[1], Math.max.apply(null, n.pageNumbers)]); } if (n.id && n.id.charAt(0) === 's') { const i = n.id.slice(1).split('_')[0]; spans[i] = spans[i] || new Set(); (n.pageNumbers || []).forEach(q => spans[i].add(q)); } return n.headlineLevel === 1 && following.length === 0; };
       out = await new Promise((res, rej) => { try { pdfMake.createPdf(dd).getBlob(b => res(b)); } catch (e) { rej(e); } });
       /* a page with nothing on it but the closing line of a table counts as a spill too */
       const spill = i => { if (!spans[i]) return false; if (spans[i].size === 2) return true; const last = Math.max(...spans[i]); return spans[i].size === 1 && last < total && !used.has(last + 1); };
-      const fix = wide.filter(i => spill(i) && (km[i] || 1) > 0.72); if (!fix.length) break; fix.forEach(i => { km[i] = (km[i] || 1) * 0.91; }); }
+      const fix = lined ? [] : wide.filter(i => spill(i) && (km[i] || 1) > 0.72); if (fix.length) { fix.forEach(i => { km[i] = (km[i] || 1) * 0.91; }); continue; }
+      if (lined) break; /* the layout is settled: note where each table crosses a page and write once more with the closing lines */
+      const B2 = {}; let any = false; Object.keys(rowPg).forEach(tid => { const a = rowPg[tid].sort((x, y) => x[0] - y[0]); for (let j = 1; j < a.length; j++) if (a[j][1] !== a[j - 1][1]) { (B2[tid] = B2[tid] || new Set()).add(a[j][0] - 1); any = true; } });
+      if (!any) break; BRK = B2; lined = true; }
+    BRK = null;
     return out; }
   const ready = () => typeof pdfMake !== 'undefined' && !!pdfMake.createPdf;
   return { build, blob, ready };
