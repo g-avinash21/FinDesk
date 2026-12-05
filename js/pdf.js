@@ -95,14 +95,17 @@ const PDFX = (() => {
     const sheets = [...root.querySelectorAll('.sheet')].filter(s => !s.closest('.no-print') && cs(s).display !== 'none'); if (!sheets.length) return null;
     const content = [], wide = []; let bg = null, first = null; km = km || {}; TSEQ = 0;
     sheets.forEach((sh, i) => {
-      const land = sh.classList.contains('wide') || sh.classList.contains('anx'), cover = sh.classList.contains('cover'), M = 34, avail = (land ? 841.89 : 595.28) - 2 * M, k = (land && sh.classList.contains('wide') ? 0.66 : PT) * (km[i] || 1);
+      /* the annexures to a Balance Sheet are written below it on the same upright page (name and address are not repeated); they take a landscape page of their own only when they do not follow a statement */
+      const pv = i ? sheets[i - 1] : null, under = sh.classList.contains('anx') && !!pv && !/\b(wide|anx|cover)\b/.test(pv.className);
+      const land = !under && (sh.classList.contains('wide') || sh.classList.contains('anx')), cover = sh.classList.contains('cover'), M = 34, avail = (land ? 841.89 : 595.28) - 2 * M, k = (land && sh.classList.contains('wide') ? 0.66 : PT) * (km[i] || 1);
       let part;
       if (cover) { const art = sh.querySelector('svg.cvart'); if (art && i === 0) { const o = svgNode(art, 595.28); bg = { svg: o.svg, width: 595.28, height: 841.89 }; }
         const body = []; [...sh.children].forEach(ch => { if (ch.tagName !== 'svg') blocks(ch, PT, avail - 120).forEach(b => body.push(b)); });
         part = [{ columns: [{ width: '*', text: '' }, { width: 'auto', table: { widths: [avail - 120], body: [[{ stack: body, fillColor: sh.classList.contains('cvp') ? '#ffffff' : undefined, margin: [14, 10, 14, 10], alignment: 'center' }]] }, layout: 'noBorders' }, { width: '*', text: '' }], margin: [0, 150, 0, 0] }];
-      } else part = blocks(sh, k, avail);
+      } else if (under) { /* each annexure is kept whole: the capital account below the Balance Sheet, the next annexure after it or on the next page; a two-column capital account is set narrower so the amount sits near the wording */ part = []; let grp = []; const flush = () => { if (grp.length) part.push({ stack: grp, unbreakable: grp.length < 60, margin: [0, part.length ? 14 : 0, 0, 0] }); grp = []; }; [...sh.children].forEach((ch, n) => { if (n && ch.classList.contains('sh-head')) flush(); const t = !n && ch.classList.contains('sh-head') ? ch.querySelector('.ttl') : null; if (ch.matches('table.one')) { const w = Math.round(avail * 0.64); grp.push({ columns: [{ width: '*', text: '' }, { width: w, stack: blocks(ch, k, w) }, { width: '*', text: '' }] }); } else blocks(t || ch, k, avail).forEach(b => grp.push(b)); }); flush(); }
+      else part = blocks(sh, k, avail);
       if (!part.length) return; part.forEach((b, j) => { if (b && typeof b === 'object' && !b.id) b.id = 's' + i + '_' + j; }); if (land && !cover) wide.push(i);
-      const o = { stack: part, pageOrientation: land ? 'landscape' : 'portrait' }; if (first === null) first = land; else o.pageBreak = 'before';
+      const o = under ? { stack: part, margin: [0, 16, 0, 0] } : { stack: part, pageOrientation: land ? 'landscape' : 'portrait' }; if (under) { content.push(o); return; } if (first === null) first = land; else o.pageBreak = 'before';
       content.push(o);
     });
     if (!content.length) return null;
