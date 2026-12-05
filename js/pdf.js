@@ -28,10 +28,10 @@ const PDFX = (() => {
     return out;
   }
   const clean = r => { while (r.length && !r[0].text.trim() && r[0].text !== '\n') r.shift(); while (r.length && !r[r.length - 1].text.trim()) r.pop(); if (r.length) { r[0].text = r[0].text.replace(/^[ \t]+/, ''); r[r.length - 1].text = r[r.length - 1].text.replace(/[ \t]+$/, ''); } return r; };
-  function textNode(el, k, extra) {
+  function textNode(el, k, extra, minF) {
     const c = cs(el), r = clean(runs(el, {}, /pre/.test(c.whiteSpace))); if (!r.length) return null;
     if (c.textTransform === 'uppercase') r.forEach(x => { x.text = x.text.toUpperCase(); });
-    const al = c.textAlign, o = { text: r, fontSize: Math.max(5.5, Math.round(px(c.fontSize) * k * 10) / 10), lineHeight: 1.12 };
+    const al = c.textAlign, o = { text: r, fontSize: Math.max(minF || 5.5, Math.round(px(c.fontSize) * k * 10) / 10), lineHeight: 1.12 };
     if (+c.fontWeight >= 600) o.bold = true; if (c.fontStyle === 'italic') o.italics = true;
     if (/right|end/.test(al)) o.alignment = 'right'; else if (al === 'center') o.alignment = 'center'; else if (al === 'justify') o.alignment = 'justify';
     const ls = px(c.letterSpacing); if (ls > 0.3) o.characterSpacing = ls * PT;
@@ -41,10 +41,12 @@ const PDFX = (() => {
   function table(tb, k, avail) {
     const trs = [...tb.rows].filter(r => !hidden(r) && cs(r).display !== 'none'); if (!trs.length) return null;
     const grid = [], tc = cs(tb), tbB = { l: px(tc.borderLeftWidth) > 0, t: px(tc.borderTopWidth) > 0, r: px(tc.borderRightWidth) > 0, b: px(tc.borderBottomWidth) > 0 };
+    /* on a landscape sheet set in small type, a table of a few columns (a repayment schedule) has room to spare: its type is not taken below 8.5 points */
+    const nc = Math.max.apply(null, trs.map(tr => [...tr.cells].reduce((s, td) => s + (td.colSpan || 1), 0))), minF = k < 0.7 && nc <= 8 ? 8.5 : 0;
     let N = 0, head = 0, headOpen = true, wRow = null;
     trs.forEach((tr, ri) => { const row = grid[ri] = grid[ri] || []; let ci = 0; const cells = [...tr.cells].filter(td => !hidden(td) && cs(td).display !== 'none');
       if (headOpen && cells.length && cells.every(td => td.tagName === 'TH')) head = ri + 1; else headOpen = false;
-      cells.forEach(td => { while (row[ci]) ci++; const c = cs(td), cspan = td.colSpan || 1, rspan = Math.min(td.rowSpan || 1, trs.length - ri), t = textNode(td, k) || { text: '' };
+      cells.forEach(td => { while (row[ci]) ci++; const c = cs(td), cspan = td.colSpan || 1, rspan = Math.min(td.rowSpan || 1, trs.length - ri), t = textNode(td, k, null, minF) || { text: '' };
         const cell = Object.assign(t, { border: [px(c.borderLeftWidth) > 0, px(c.borderTopWidth) > 0, px(c.borderRightWidth) > 0, px(c.borderBottomWidth) > 0], _w: td.offsetWidth });
         if (td.tagName === 'TH') cell.bold = true; if (cspan > 1) cell.colSpan = cspan; if (rspan > 1) cell.rowSpan = rspan;
         const pl = px(c.paddingLeft); if (pl > 12) cell.margin = [(pl - 9) * PT, 0, 0, 0];
