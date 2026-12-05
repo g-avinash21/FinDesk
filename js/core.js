@@ -395,7 +395,18 @@ function synth(c) {
   let rest = budget - lockedSum, squeezed = false; const floor = R(tot * 0.012);
   if (rest < floor) { rest = floor; squeezed = true; }
   const free = heads.filter(h => !isLocked(h) && h.w > 0), raw = free.map(h => h.w * J(h.key, rz ? .7 : .86, rz ? 1.3 : 1.14)), rs = raw.reduce((x, v) => x + v, 0) || 1; let acc = 0;
-  free.forEach((h, i) => { h.v = R(i === free.length - 1 ? rest - acc : rest * raw[i] / rs); acc += h.v; });
+  /* every head has a ceiling by its nature: about one and a half times its usual share of the expenses of this line of business; office heads (telephone, stationery, fees) are also held to a modest sum whatever the turnover; bonus and staff welfare follow the salaries. What the heads cannot realistically carry is not forced into them. */
+  const allW = sum(indHeads0(ind, { rz: null, priorHeads: null }).map(h => h.w)) || 1, normTot = Math.max(tot * 0.03, IE ? tot * (1 - npPct) : rev * (ind.gp / 100 - npPct) + svc * (1 - npPct));
+  const OFFICE = /telephone|internet|printing|stationery|postage|courier|subscription|membership|pooja|festival|accounting|audit|bank charges|office|computer|software|licen[cs]e|rates|legal|professional|consult|miscellaneous|water/i, salH = heads.find(h => h.key === 'sal' || /^salar/i.test(h.label || ''));
+  const cap0 = h => { const usual = normTot * Math.max(0.5, h.w) / allW * 1.5; return OFFICE.test(h.label || '') ? Math.min(usual, 40000 + tot * 0.0002 * Math.max(1, h.w)) : usual; };
+  const salTop = salH ? (isLocked(salH) ? +(salH.key in ov ? ov[salH.key] : salH.fix) || 0 : cap0(salH)) : 0, staffPct = h => /bonus/i.test(h.label || '') ? 0.2 : /welfare/i.test(h.label || '') ? 0.1 : 0;
+  const caps = free.map(h => Math.max(u, R((staffPct(h) && salH ? Math.min(cap0(h), salTop * staffPct(h)) : cap0(h)) * J(h.key + '|cap', .82, 1))));
+  let pool = rest, live = free.map((h, i) => i), over = 0;
+  if (!squeezed && rz) for (let pass = 0; pass <= free.length && live.length; pass++) { const sw = sum(live.map(i => raw[i])) || 1, hit = live.filter(i => pool * raw[i] / sw > caps[i]); if (!hit.length) break; hit.forEach(i => { free[i].v = caps[i]; pool -= caps[i]; }); live = live.filter(i => hit.indexOf(i) < 0); }
+  if (live.length) { const sw = sum(live.map(i => raw[i])) || 1; live.forEach((i, n) => { free[i].v = R(n === live.length - 1 ? pool - acc : pool * raw[i] / sw); acc += free[i].v; }); } else over = Math.max(0, R(pool));
+  if (rz && salH && !isLocked(salH) && salH.v != null) free.forEach(h => { const p = staffPct(h); if (p && h.v > R(salH.v * p)) { over += h.v - R(salH.v * p); h.v = R(salH.v * p); } });
+  let capNote = null;
+  if (over >= u) { const pl = lines.find(l => l.key === 'purch'); if (!IE && pl && !pl.lock && blank(a.gp)) { pl.amt += over; purch = pl.amt; GP -= over; capNote = ['gp', over]; } else capNote = ['np', over]; }
   heads.forEach(h => put(h.key, 'indirect', h.label, h.fix != null ? h.fix : (h.v || 0), h.src, h.extra ? { extra: 1, lock: true } : null));
   extraOther.forEach(e => lines.push({ id: e.id, key: e.id, sec: e.sec, label: e.label, amt: +e.amt || 0, src: e.src || 'manual', lock: true, extra: 1 }));
   const rank = l => l.sec !== 'indirect' ? 0 : /^int:/.test(l.key) ? 3 : l.src === 'linked' ? 2 : 1;
@@ -412,7 +423,7 @@ function synth(c) {
   const bankLock = 'bank' in ov, capLock = 'capOpen' in ov;
   const bankLine = { id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: bankLock ? +ov.bank : R(tot * 0.011 * J('bank', .7, 1.4) + 12000), src: bankLock ? (so.bank || 'manual') : 'plug', lock: bankLock };
   lines.push(bankLine);
-  const y = { label: c.fy, kind: c.baseKind || 'Estimated', idx: 0, lines, fa, cap: { open: 0, add: +a.capAdd || 0, draw: 0 }, partners: [], squeezed, gpUp, synth: 1 };
+  const y = { label: c.fy, kind: c.baseKind || 'Estimated', idx: 0, lines, fa, cap: { open: 0, add: +a.capAdd || 0, draw: 0 }, partners: [], squeezed, gpUp, capNote, synth: 1 };
   /* every generated head stays in tens; loan interest is exact as per the repayment schedule, so net profit is the result and may differ from the target by a few rupees */
   const r = compute(Object.assign({}, y, { partners: [] }), Object.assign({}, c, { statusOv: 'proprietorship' })), np = r.npBefore; let add = +a.capAdd || 0;
   const dp = (blank(a.drawPct) ? 55 : +a.drawPct) / 100, otherLiab = r.secured + r.unsecured + r.curLiab;
@@ -765,6 +776,7 @@ function audit(c, B) {
   L.filter(l => l.amt < 0 && l.sec !== 'bank').forEach(l => add('warn', 'Negative amount - ' + l.label, inr(l.amt) + ' under ' + SECS[l.sec] + '. A contra balance usually belongs on the other side.'));
   if (!isIE(c) && r.sales > 0 && ind.gr[1]) { const gp = r.gp / r.sales * 100; if (gp < ind.gr[0] || gp > ind.gr[1]) add('warn', 'Gross profit outside the usual band', 'GP ' + gp.toFixed(1) + '% vs ' + ind.gr[0] + '–' + ind.gr[1] + '% typical for ' + ind.n + '.'); }
   if (r.revenue > 0) { const np = r.npBefore / r.revenue * 100; if (np < 0) add('warn', 'Net loss for the year', 'Net result ' + inr(r.npBefore) + ' (' + np.toFixed(1) + '% of revenue).'); else if (ind.np && (np < ind.np * 0.4 || np > ind.np * 2.2)) add('info', 'Net profit ratio is unusual for the vertical', 'NP ' + np.toFixed(1) + '% vs about ' + ind.np + '% typical for ' + ind.n + '.'); }
+  if (y.capNote) add('info', 'Expense heads held to realistic amounts', y.capNote[0] === 'gp' ? 'The ticked heads could not realistically carry ' + inr(y.capNote[1]) + ' more, so that sum is shown as cost of goods (a lower gross profit) and net profit stays on target. Tick more heads if the business has them.' : 'The ticked heads could not realistically carry ' + inr(y.capNote[1]) + ' more, and the gross profit is as given, so net profit is higher than the target by that sum. Tick more heads, lower the gross profit %, or raise the net profit target.');
   if (y.squeezed) add('warn', 'Fixed commitments exceed the industry expense budget', 'Rent, interest and depreciation leave too little for operating heads at the target NP%; net profit has been allowed to fall. Lower the NP% or revisit the anchors.');
   if (nat !== 'A' && r.np > 0 && r.draw > r.np) add('info', 'Drawings exceed the year\'s profit', 'Drawings ' + inr(r.draw) + ' vs profit ' + inr(r.np) + '; capital is being eroded.');
   const ds = dscrSet(B); ds.rows.filter(a => a.dscr < 1.25).forEach(a => add('warn', 'DSCR below 1.25 - ' + a.label, 'DSCR ' + a.dscr.toFixed(2) + ' (accruals ' + inr(a.accr) + ' vs debt service ' + inr(a.service) + ').'));

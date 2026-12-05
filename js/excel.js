@@ -190,6 +190,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
         ['Net profit band applied', assoc ? 'Not applied (kept for a proprietorship only)' : band[0] + '% to ' + band[1] + '% of turnover, in every generated and projected year'],
         syn && !assoc ? ['Target net profit % used for the base year', npTarget(c) + '%' + (npAsk(c) === '' ? ' (picked within the band)' : blank((s.a || {}).npAmt) ? ' (entered)' : ' (from the net profit amount entered, ' + inr(+s.a.npAmt) + ')')] : null,
         syn ? ['Gross profit % asked for', blank((s.a || {}).gp) ? ind.gp + '% (industry norm)' : +s.a.gp + '% (entered)'] : null,
+        y0.capNote ? ['Expense heads held to realistic amounts', inr(y0.capNote[1]) + ' that the ticked heads could not carry is ' + (y0.capNote[0] === 'gp' ? 'shown as cost of goods (lower gross profit)' : 'left in net profit, above the target')] : null,
         y0.gpUp ? ['Gross profit % raised', 'From ' + y0.gpUp[0] + '% to ' + y0.gpUp[1] + '%, because the lower figure could not carry the target net profit'] : null,
         rzOn ? ['Heads ticked in the Randomizer', [].concat(s.rz.exp || [], s.rz.dir || [], s.rz.inc || []).join(', ') || 'None'] : null,
         syn ? ['Amounts fixed by hand (not generated)', fixedHeads.length ? fixedHeads.join('; ') : 'None'] : null,
