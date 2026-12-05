@@ -469,6 +469,12 @@ function senseChecks(c, B) {
   dup(/freight|cartage|loading|coolie/i, ['direct'], 'bringing goods in'); dup(/freight.*outward|transport|distribution|delivery/i, ['indirect'], 'sending goods out');
   return out;
 }
+// A loan already in the books, with no repayment schedule entered, still gets repaid: it runs off in equal yearly instalments (3 years up to Rs. 5 lakh, 5 years up to Rs. 25 lakh, 7 years beyond)
+// and the interest on it falls with the balance. OD / CC limits and money from partners, directors, relatives and friends stay as they are.
+const LENDER_RE = /bank|nbfc|financ|credit card|hire purchase|leasing|\b(term|vehicle|car|auto|gold|housing|home|personal|business|machinery|equipment|education|mortgage|property) loan|loan against|\bemi\b/i;
+const oldLoan = l => !l.auto && l.amt >= 0 && l.key !== 'odAuto' && !ODRE.test(l.label || '') && (l.sec === 'secured' || (l.sec === 'unsecured' && LENDER_RE.test(l.label || '')));
+const oldInt = l => l.sec === 'indirect' && !l.auto && !l.rule && /interest/i.test(l.label || '') && !ODRE.test(l.label || '') && !/unsecured|partner|director|relative|friend|capital|delay|late|gst|tds|tax/i.test(l.label || '') && (l.key === 'intLoan' || /loan|bank|financ|borrow/i.test(l.label || ''));
+const oldTenor = v => v <= 500000 ? 3 : v <= 2500000 ? 5 : 7;
 function projectYear(c, prev, k, sch, tw, frac) {
   const A = c.assum, pr = prev.r, st = statusOf(c), nat = natureOf(c);
   const isProv = !!A.prov && k === 1, u = [1, 10, 100, 1000].indexOf(+A.round) >= 0 ? +A.round : 10, rn = x => Math.round((+x || 0) / u) * u, fr = frac || 1;
@@ -481,7 +487,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
   const y = { label: fyLabel(c.fy, k), kind: A.prov && k === 1 ? 'Provisional' : 'Projected', idx: k, lines: [], fa: [], cap: {}, partners: [] };
   const linked = new Set(c.loans.filter(l => l.link && k >= (+l.fromYear || 0)).map(l => l.link));
   const cp = (l, amt, flow) => y.lines.push(Object.assign({}, l, { amt: exactItem(l) ? Math.round(amt * (flow ? fr : 1)) : rn(amt * (flow ? fr : 1)), src: 'proj', lock: false, fix: !!(l.fix || l.lock) }));
-  const pPur = [], pDeb = [], pCred = [], pBank = [], cust = [];
+  const pPur = [], pDeb = [], pCred = [], pBank = [], cust = [], pOld = [], pOI = [];
   for (const l of prev.lines) {
     if (l.auto || linked.has(l.id)) continue;
     if (l.rule && (l.rule !== 'infl' || l.cust) && /^(sales|direct|indirect|income)$/.test(l.sec)) { cust.push(l); continue; } // custom projection rule on this head
@@ -489,17 +495,21 @@ function projectYear(c, prev, k, sch, tw, frac) {
       case 'sales': cp(l, l.amt * (prev.lines.filter(x => x.sec === 'sales').length > 1 ? sJ(l) : sf), 1); break;
       case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') || INT_RE.test(l.label || '') || /^interest/i.test(l.label || '') ? l.amt : /^rent/i.test(l.label || '') ? l.amt * (1 + (+A.rentEsc || 0) / 100) : l.amt * sJ(l), 1); break; // interest follows the deposit (which is carried at the same balance), not the turnover
       case 'direct': cp(l, l.amt * sJ(l), 1); break;
-      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : drvOf(l) === 'sales' ? l.amt * sJ(l) * ef : drvOf(l) === 'staff' ? l.amt * eJ({ id: 'staff', fix: l.fix, lock: l.lock }) : l.amt * eJ(l), 1); break; // selling costs follow the turnover; salaries, bonus and welfare move together
+      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; if (oldInt(l)) { pOI.push(l); break; } cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : drvOf(l) === 'sales' ? l.amt * sJ(l) * ef : drvOf(l) === 'staff' ? l.amt * eJ({ id: 'staff', fix: l.fix, lock: l.lock }) : l.amt * eJ(l), 1); break; // selling costs follow the turnover; salaries, bonus and welfare move together
       case 'purchases': pPur.push(l); break;
       case 'openStock': case 'closeStock': break;
       case 'debtors': pDeb.push(l); break;
       case 'curLiab': if (l.key === 'creditors') pCred.push(l); else cp(l, l.key === 'gstPay' || /\bgst\b/i.test(l.label || '') ? l.amt * sf : l.amt); break; /* GST payable follows the turnover */
-      case 'secured': if (l.key !== 'odAuto') cp(l, l.amt); break;
+      case 'secured': if (l.key === 'odAuto') break; if (oldLoan(l)) pOld.push(l); else cp(l, l.amt); break;
       case 'cash': cp(l, l.amt * (1 + g * (1 + jit(l.id, 0.4)))); break;
       case 'bank': pBank.push(l); break;
-      default: cp(l, l.amt);
+      default: if (oldLoan(l)) pOld.push(l); else cp(l, l.amt);
     }
   }
+  if (pOld.length) { let open = 0, close = 0; pOld.forEach(l => { const ro = l.ro || R(l.amt / oldTenor(l.amt)), v = Math.max(0, R(l.amt - ro * fr)); open += l.amt; close += v; y.lines.push(Object.assign({}, l, { amt: v, ro, src: 'proj', lock: false })); });
+    const base = prev.roAvg || open, avg = (open + close) / 2, sec = pOld.some(l => l.sec === 'secured'); if (fr === 1) y.roAvg = avg; // interest follows the average balance of the year
+    pOI.forEach(l => y.lines.push(Object.assign({}, l, { amt: base > 0 ? Math.round(l.amt * (fr < 1 ? fr * (open + close) / 2 / base : avg / base)) : 0, src: 'proj', lock: false, fix: true, lk: sec ? 'TL' : l.lk })));
+  } else pOI.forEach(l => cp(l, l.amt * eJ(l), 1));
   if (cust.length) { const sN = sum(y.lines.filter(l => l.sec === 'sales').map(l => l.amt)), sP = sum(prev.lines.filter(l => l.sec === 'sales' && cust.indexOf(l) < 0).map(l => l.amt)), ratio = sP > 0 && sN > 0 ? sN / fr / sP : sf;
     cust.forEach(l => { if (l.rule === 'once') return; cp(l, l.rule === 'fixed' ? l.amt : l.rule === 'sales' ? l.amt * ratio : l.rule === 'pct' ? l.amt * (1 + (+l.rp || 0) / 100) : l.amt * eJ(l), 1); }); }
   const S = s => sum(y.lines.filter(l => l.sec === s).map(l => l.amt)), sales = S('sales'), dir = S('direct');
@@ -559,7 +569,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
     const r1 = compute(y, c); y.partners.forEach((p, i) => { p.draw = rn(Math.max(0, r1.partners[i].int + r1.partners[i].rem + r1.partners[i].share) * dp); });
   } else { y.cap = { open: pr.capClose, add: sl.capAdd, draw: 0 }; const r1 = compute(y, c); y.cap.draw = rn(Math.max(0, r1.np) * dp); }
   const r = compute(y, c), gap = r2(r.liab - r.assets);
-  if (gap >= 0) { const capB = Math.max(50000, r.revenue / fr * 0.05), ex = A.sweep === false ? 0 : Math.floor((gap - capB) / 10000) * 10000; // surplus cash beyond about 5% of turnover is parked in term deposits
+  if (gap >= 0) { const capB = Math.max(50000, r.revenue / fr * 0.05), ex = A.sweep !== true ? 0 : Math.floor((gap - capB) / 10000) * 10000; // deposits and the interest on them are carried as per the last actual figures; surplus cash is moved to new term deposits only when the user asks for it
     if (ex >= 50000) { const f = y.lines.find(l => l.key === 'fdAuto'); if (f) f.amt += ex; else y.lines.push({ id: 'fdAuto', key: 'fdAuto', sec: 'invest', label: 'Term Deposits with Bank', amt: ex, src: 'proj' }); bankLine.amt = r2(gap - ex); } else bankLine.amt = gap; } else y.lines.push({ id: 'odAuto', key: 'odAuto', sec: 'secured', label: 'Bank OD / CC (projected requirement)', amt: -gap, src: 'plug', lk: 'OD' });
   y.r = compute(y, c);
   return y;
@@ -612,6 +622,7 @@ function agg(B, i) {
   a.cogs = r2(r.openStock + r.purchases + r.direct - r.closeStock);
   a.tlPrin = 0; a.tlDisb = 0; a.cmNext = 0;
   B.sch.forEach(({ l, s }) => { if (l.kind === 'OD' || i < (+l.fromYear || 0)) return; const yy = s.Y[i], nx = s.Y[i + 1]; if (yy) { a.tlPrin += yy.prin; a.tlDisb += yy.disb; } if (nx) a.cmNext += nx.prin; });
+  a.roPrin = 0; a.roNext = 0; L.forEach(l => { if (l.sec !== 'secured') return; const ro = l.ro || (oldLoan(l) ? R(l.amt / oldTenor(l.amt)) : 0); if (!ro) return; const p0 = i > 0 && l.ro ? B.Y[i - 1].lines.find(x => x.id === l.id) : null; if (p0) a.roPrin += Math.max(0, p0.amt - l.amt); a.roNext += Math.min(ro, l.amt); }); a.tlPrin += a.roPrin; a.cmNext += a.roNext; /* loans in the books without a schedule: the yearly run-off is debt service too */
   a.cmNext = Math.min(a.cmNext, a.tl);
   a.ca = r2(a.debtors + a.stock + a.cash + a.bank); a.cl = r2(a.creditors + a.otherCL + a.od);
   a.pbdit = r2(a.np + a.dep + a.intTL + a.intOD);
@@ -731,6 +742,7 @@ function audit(c, B) {
   if (ds.rows.length && ds.min >= 1.25) add('ok', 'DSCR at or above 1.25 in every year', 'Minimum ' + ds.min.toFixed(2) + ', average ' + ds.avg.toFixed(2) + ' across ' + ds.rows.length + ' year(s).');
   B.Y.forEach(yy => { const od = yy.lines.find(l => l.key === 'odAuto'); if (od) add('warn', 'Projected cash shortfall - ' + yy.label, 'Funds fall short by ' + inr(od.amt) + '; shown as Bank OD requirement. Reduce drawings or arrange a working-capital limit.'); });
   const unc = (c.bank || []).reduce((n, s) => n + s.txns.filter(t => t.cat === 'review').length, 0); if (unc) add('warn', unc + ' bank transaction(s) need review', 'Open Data Intake → Bank transactions and assign a head before posting.');
+  if (typeof verifyAll === 'function') { const V = verifyAll(c, B); B.verify = V; V.fails.slice(0, 6).forEach(f => add('err', 'Double-check: a working does not agree', f + ' Do not submit until this is cleared.')); if (!V.off && !V.fails.length) add('ok', 'Double-check passed', V.n + ' workings were worked out a second time with exact arithmetic (totals, depreciation, capital, loan schedules, CMA groupings, DSCR and ratios) and all agree.'); }
   const o = { err: 0, warn: 1, info: 2, ok: 3 }; out.sort((a, b) => o[a.sev] - o[b.sev]);
   return out;
 }
