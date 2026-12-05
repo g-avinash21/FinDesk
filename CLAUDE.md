@@ -23,7 +23,7 @@ Offline HTML/JavaScript workbench for Indian financial statements, CMA data and 
 
 ## Layout
 
-- `js/core.js` engine: `compute`, `projectYear`, `buildYears`, `agg`, `dscrSet`, `audit`. In calculated years the bank balance is carried as it last stood and cash in hand is the balancing figure (plugLine, ebalance); a shortfall is met from the bank balance first, then shown as an overdraft requirement.
+- `js/core.js` engine: `compute`, `projectYear`, `buildYears`, `agg`, `dscrSet`, `audit`. In calculated years the bank balance is carried as it last stood and cash in hand is the balancing figure (plugLine, ebalance); the bank balance is NEVER a balancing figure and no overdraft is created: a shortfall comes off drawings and closing stock (with purchases), then capital brought in (coverShort).
 - `js/ui.js` screens and `stmtModel` (the single source for statement rows, used by screen and Excel).
 - `js/excel.js` workbook export; `js/reports.js` CMA and project report; `js/credit.js` loans and schemes; `js/ingest.js` document parsers; `js/pdf.js` saves the screen straight to a PDF file with pdfmake (`lib/pdfmake.min.js`, `lib/vfs_fonts.js`), no print window; `js/verify.js` background double-check (`lib/big.js`). Activity wording is read with compromise (`lib/compromise.min.js`) through `WORDS.read` in `js/core.js`, with rules by nature of the wording in `actNorm` (`js/reports.js`).
 - The app opens on Home (client list); Financials is the main screen, everything else sits under "More".
