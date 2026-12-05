@@ -36,6 +36,5 @@ Offline HTML/JavaScript workbench for Indian financial statements, CMA data and 
 
 16. Projected years can be None: only the financial year is prepared and the CMA / Project report options are hidden (hasProj). No amount is negative; drawings never exceed opening capital, capital brought in and the profit of the year (the rest stays as cash in hand). ankCheck (js/core.js) is the one-press bank reading shown on top of Checks.
 17. The balancing figure is cash in hand by default; ssum.plug lets the user choose drawings or closing stock (shiftPlug: closing stock moves with purchases so gross profit is unchanged; cash takes what the chosen figure cannot). Tax and statutory balances are never estimated.
-18. Start next year (
-extYearClient, js/ui.js) opens a new Manual file for the next financial year from the year that follows in this file, so every closing balance is carried forward; the old file is never changed.
-
+18. Start next year (nextYearClient, js/ui.js) opens a new Manual file for the next financial year from the year that follows in this file, so every closing balance is carried forward; the old file is never changed.
+19. A PDF is written from its own off-screen copy of the pages (pdfFrom, js/ui.js), never from the live screen. Each window keeps its own current client (sessionStorage); tests run at FinDesk.html?sandbox, which has separate storage, so the user's saved clients are never touched. The Loans screen is hidden. New clients start with base year figures as Actual. All three samples must read Ready in Bank check with no warnings in Checks.

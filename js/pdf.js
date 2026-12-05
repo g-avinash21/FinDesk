@@ -136,8 +136,8 @@ const PDFX = (() => {
   return { build, blob, ready };
 })();
 /* saves what is on screen as a PDF file; if the PDF cannot be built, the print window is opened instead so the work is never blocked */
-async function savePdf(name) {
+async function savePdf(name, root) {
   const c = C(), file = slug((c && c.name) || 'FinDesk') + '_' + (c ? c.fy : '') + (name ? '_' + name : '') + '.pdf';
   if (!PDFX.ready()) { window.print(); return false; }
-  try { dl(await PDFX.blob(), file); return true; } catch (e) { console.error(e); window.print(); return false; }
+  try { dl(await PDFX.blob(root), file); return true; } catch (e) { console.error(e); window.print(); return false; }
 }
