@@ -5,7 +5,7 @@ function defYears() { let n = 5; try { n = +localStorage.getItem('finsuite.years
 let DB = { clients: [], cur: null }, B = null, UI = { tab: 'home', fin: 'stmt', cma: 'assum', yr: 0, unit: 'r', msg: '', log: [], page: 0, catF: '' };
 const C = () => DB.clients.find(c => c.id === DB.cur);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
-const fmt = x => { if (x == null || isNaN(x)) return ''; if (UI.unit === 'l' && UI.tab !== 'fin') return (x / 1e5).toFixed(2); const v = Math.round(x); return v === 0 ? '-' : inr(v); };
+const fmt = x => { if (x == null || isNaN(x)) return ''; if ((UI.unit === 'l' || UI.unit === 'c') && UI.tab !== 'fin') return (x / (UI.unit === 'c' ? 1e7 : 1e5)).toFixed(2); const v = Math.round(x); return v === 0 ? '-' : inr(v); };
 const rs = x => '₹ ' + inr(Math.round(x || 0));
 const partEnd = (c, m) => { const y0 = parseInt(c.fy, 10) + 1, mo = (3 + m) % 12 || 12, yr = y0 + (m > 9 ? 1 : 0), dd = new Date(yr, mo, 0).getDate(); return dd + '.' + String(mo).padStart(2, '0') + '.' + yr; };
 const yEnd = y => '31.03.' + (parseInt(y.label, 10) + 1);
@@ -34,7 +34,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '5 Dec 2026, 7:51 AM'; // shown in the footer; change when the app is updated
+const BUILD = '5 Dec 2026, 7:53 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];

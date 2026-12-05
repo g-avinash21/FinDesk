@@ -1500,7 +1500,7 @@ function defYears() { let n = 5; try { n = +localStorage.getItem('finsuite.years
 let DB = { clients: [], cur: null }, B = null, UI = { tab: 'home', fin: 'stmt', cma: 'assum', yr: 0, unit: 'r', msg: '', log: [], page: 0, catF: '' };
 const C = () => DB.clients.find(c => c.id === DB.cur);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m]);
-const fmt = x => { if (x == null || isNaN(x)) return ''; if (UI.unit === 'l' && UI.tab !== 'fin') return (x / 1e5).toFixed(2); const v = Math.round(x); return v === 0 ? '-' : inr(v); };
+const fmt = x => { if (x == null || isNaN(x)) return ''; if ((UI.unit === 'l' || UI.unit === 'c') && UI.tab !== 'fin') return (x / (UI.unit === 'c' ? 1e7 : 1e5)).toFixed(2); const v = Math.round(x); return v === 0 ? '-' : inr(v); };
 const rs = x => '₹ ' + inr(Math.round(x || 0));
 const partEnd = (c, m) => { const y0 = parseInt(c.fy, 10) + 1, mo = (3 + m) % 12 || 12, yr = y0 + (m > 9 ? 1 : 0), dd = new Date(yr, mo, 0).getDate(); return dd + '.' + String(mo).padStart(2, '0') + '.' + yr; };
 const yEnd = y => '31.03.' + (parseInt(y.label, 10) + 1);
@@ -1529,7 +1529,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '5 Dec 2026, 7:51 AM'; // shown in the footer; change when the app is updated
+const BUILD = '5 Dec 2026, 7:53 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -2204,8 +2204,8 @@ function myTable(A, rows, o) {
     h += '<tr class="' + (r.b ? 'tot' : '') + '"><td>' + ieWord(r.l) + '</td>' + A.map((a, i) => { const v = r.f(a, i); return '<td class="n">' + (r.x ? x2(v) : r.p ? pc(v) : r.d ? (v == null ? '-' : Math.round(v)) : v == null ? '' : fmt(v)) + '</td>'; }).join('') + '</tr>'; });
   return h + '</table>';
 }
-const unitNote = () => '<div class="unit">' + (UI.unit === 'l' ? 'Amounts in ₹ lakhs' : 'Amounts in ₹') + '</div>';
-const unitSeg = () => seg('unit', UI.unit, [['r', '₹'], ['l', '₹ lakhs']]);
+const unitNote = () => '<div class="unit">' + (UI.unit === 'c' ? '₹ in crores' : UI.unit === 'l' ? '₹ in lakhs' : 'Amounts in ₹') + '</div>';
+const unitSeg = () => seg('unit', UI.unit, [['r', '₹'], ['l', '₹ in lakhs'], ['c', '₹ in crores']]);
 const cosOf = a => a.purchases + a.direct + a.dep + a.openStock - a.closeStock;
 const R2 = { // row sets reused by CMA and the project report
   f2: [{ l: 'Gross sales / receipts', f: a => a.revenue, b: 1 }, { l: 'Percentage rise over previous year', f: (a, i) => i ? (allAgg()[i - 1].revenue ? (a.revenue / allAgg()[i - 1].revenue - 1) * 100 : null) : null, p: 1 },
@@ -2359,11 +2359,11 @@ ACT.addRow = a => { const c = C(); (getPath(c, a) || (setPath(c, a, []), getPath
 
 /* ---------- black-and-white SVG charts ---------- */
 function svgBars(labels, s1, s2, n1, n2) {
-  const W = 640, H = 230, L = 56, Bm = 34, mx = Math.max(1, ...s1, ...s2), n = labels.length, gw = (W - L - 10) / n, bw = Math.min(26, gw / 2 - 4), Y = v => H - Bm - (v / mx) * (H - Bm - 16);
+  const W = 640, H = 230, L = 56, Bm = 34, mx = Math.max(1, ...s1, ...s2), cr = mx >= 1e7, n = labels.length, gw = (W - L - 10) / n, bw = Math.min(26, gw / 2 - 4), Y = v => H - Bm - (v / mx) * (H - Bm - 16);
   let g = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="ch"><defs><pattern id="hat" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#000" stroke-width="1.4"/></pattern></defs>';
-  for (let i = 0; i <= 4; i++) { const v = mx * i / 4, y = Y(v); g += '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + y + '" y2="' + y + '" stroke="#bbb" stroke-width=".6"/><text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end">' + (v / 1e5).toFixed(1) + '</text>'; }
+  for (let i = 0; i <= 4; i++) { const v = mx * i / 4, y = Y(v); g += '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + y + '" y2="' + y + '" stroke="#bbb" stroke-width=".6"/><text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end">' + (v / (cr ? 1e7 : 1e5)).toFixed(cr ? 2 : 1) + '</text>'; }
   labels.forEach((lb, i) => { const x = L + gw * i + gw / 2; g += '<rect x="' + (x - bw - 1) + '" y="' + Y(s1[i]) + '" width="' + bw + '" height="' + (H - Bm - Y(s1[i])) + '" fill="#222"/><rect x="' + (x + 1) + '" y="' + Y(s2[i]) + '" width="' + bw + '" height="' + (H - Bm - Y(s2[i])) + '" fill="url(#hat)" stroke="#000" stroke-width=".8"/><text x="' + x + '" y="' + (H - Bm + 13) + '" text-anchor="middle">' + lb + '</text>'; });
-  return g + '<rect x="' + L + '" y="' + (H - 12) + '" width="10" height="8" fill="#222"/><text x="' + (L + 14) + '" y="' + (H - 5) + '">' + n1 + '</text><rect x="' + (L + 130) + '" y="' + (H - 12) + '" width="10" height="8" fill="url(#hat)" stroke="#000" stroke-width=".8"/><text x="' + (L + 144) + '" y="' + (H - 5) + '">' + n2 + '</text><text x="' + (W - 6) + '" y="' + (H - 5) + '" text-anchor="end">₹ lakhs</text></svg>';
+  return g + '<rect x="' + L + '" y="' + (H - 12) + '" width="10" height="8" fill="#222"/><text x="' + (L + 14) + '" y="' + (H - 5) + '">' + n1 + '</text><rect x="' + (L + 130) + '" y="' + (H - 12) + '" width="10" height="8" fill="url(#hat)" stroke="#000" stroke-width=".8"/><text x="' + (L + 144) + '" y="' + (H - 5) + '">' + n2 + '</text><text x="' + (W - 6) + '" y="' + (H - 5) + '" text-anchor="end">' + (cr ? '₹ in crores' : '₹ in lakhs') + '</text></svg>';
 }
 function svgLine(labels, vals, thr, name) {
   const W = 640, H = 200, L = 44, Bm = 30, ok = vals.filter(v => v != null && isFinite(v)), mx = Math.max(thr * 1.3, ...ok) * 1.08, n = labels.length, X = i => L + (n > 1 ? i * (W - L - 16) / (n - 1) : (W - L) / 2), Y = v => H - Bm - (v / mx) * (H - Bm - 12);

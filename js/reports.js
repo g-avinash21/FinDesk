@@ -23,8 +23,8 @@ function myTable(A, rows, o) {
     h += '<tr class="' + (r.b ? 'tot' : '') + '"><td>' + ieWord(r.l) + '</td>' + A.map((a, i) => { const v = r.f(a, i); return '<td class="n">' + (r.x ? x2(v) : r.p ? pc(v) : r.d ? (v == null ? '-' : Math.round(v)) : v == null ? '' : fmt(v)) + '</td>'; }).join('') + '</tr>'; });
   return h + '</table>';
 }
-const unitNote = () => '<div class="unit">' + (UI.unit === 'l' ? 'Amounts in ₹ lakhs' : 'Amounts in ₹') + '</div>';
-const unitSeg = () => seg('unit', UI.unit, [['r', '₹'], ['l', '₹ lakhs']]);
+const unitNote = () => '<div class="unit">' + (UI.unit === 'c' ? '₹ in crores' : UI.unit === 'l' ? '₹ in lakhs' : 'Amounts in ₹') + '</div>';
+const unitSeg = () => seg('unit', UI.unit, [['r', '₹'], ['l', '₹ in lakhs'], ['c', '₹ in crores']]);
 const cosOf = a => a.purchases + a.direct + a.dep + a.openStock - a.closeStock;
 const R2 = { // row sets reused by CMA and the project report
   f2: [{ l: 'Gross sales / receipts', f: a => a.revenue, b: 1 }, { l: 'Percentage rise over previous year', f: (a, i) => i ? (allAgg()[i - 1].revenue ? (a.revenue / allAgg()[i - 1].revenue - 1) * 100 : null) : null, p: 1 },
@@ -178,11 +178,11 @@ ACT.addRow = a => { const c = C(); (getPath(c, a) || (setPath(c, a, []), getPath
 
 /* ---------- black-and-white SVG charts ---------- */
 function svgBars(labels, s1, s2, n1, n2) {
-  const W = 640, H = 230, L = 56, Bm = 34, mx = Math.max(1, ...s1, ...s2), n = labels.length, gw = (W - L - 10) / n, bw = Math.min(26, gw / 2 - 4), Y = v => H - Bm - (v / mx) * (H - Bm - 16);
+  const W = 640, H = 230, L = 56, Bm = 34, mx = Math.max(1, ...s1, ...s2), cr = mx >= 1e7, n = labels.length, gw = (W - L - 10) / n, bw = Math.min(26, gw / 2 - 4), Y = v => H - Bm - (v / mx) * (H - Bm - 16);
   let g = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="ch"><defs><pattern id="hat" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#000" stroke-width="1.4"/></pattern></defs>';
-  for (let i = 0; i <= 4; i++) { const v = mx * i / 4, y = Y(v); g += '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + y + '" y2="' + y + '" stroke="#bbb" stroke-width=".6"/><text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end">' + (v / 1e5).toFixed(1) + '</text>'; }
+  for (let i = 0; i <= 4; i++) { const v = mx * i / 4, y = Y(v); g += '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + y + '" y2="' + y + '" stroke="#bbb" stroke-width=".6"/><text x="' + (L - 6) + '" y="' + (y + 3) + '" text-anchor="end">' + (v / (cr ? 1e7 : 1e5)).toFixed(cr ? 2 : 1) + '</text>'; }
   labels.forEach((lb, i) => { const x = L + gw * i + gw / 2; g += '<rect x="' + (x - bw - 1) + '" y="' + Y(s1[i]) + '" width="' + bw + '" height="' + (H - Bm - Y(s1[i])) + '" fill="#222"/><rect x="' + (x + 1) + '" y="' + Y(s2[i]) + '" width="' + bw + '" height="' + (H - Bm - Y(s2[i])) + '" fill="url(#hat)" stroke="#000" stroke-width=".8"/><text x="' + x + '" y="' + (H - Bm + 13) + '" text-anchor="middle">' + lb + '</text>'; });
-  return g + '<rect x="' + L + '" y="' + (H - 12) + '" width="10" height="8" fill="#222"/><text x="' + (L + 14) + '" y="' + (H - 5) + '">' + n1 + '</text><rect x="' + (L + 130) + '" y="' + (H - 12) + '" width="10" height="8" fill="url(#hat)" stroke="#000" stroke-width=".8"/><text x="' + (L + 144) + '" y="' + (H - 5) + '">' + n2 + '</text><text x="' + (W - 6) + '" y="' + (H - 5) + '" text-anchor="end">₹ lakhs</text></svg>';
+  return g + '<rect x="' + L + '" y="' + (H - 12) + '" width="10" height="8" fill="#222"/><text x="' + (L + 14) + '" y="' + (H - 5) + '">' + n1 + '</text><rect x="' + (L + 130) + '" y="' + (H - 12) + '" width="10" height="8" fill="url(#hat)" stroke="#000" stroke-width=".8"/><text x="' + (L + 144) + '" y="' + (H - 5) + '">' + n2 + '</text><text x="' + (W - 6) + '" y="' + (H - 5) + '" text-anchor="end">' + (cr ? '₹ in crores' : '₹ in lakhs') + '</text></svg>';
 }
 function svgLine(labels, vals, thr, name) {
   const W = 640, H = 200, L = 44, Bm = 30, ok = vals.filter(v => v != null && isFinite(v)), mx = Math.max(thr * 1.3, ...ok) * 1.08, n = labels.length, X = i => L + (n > 1 ? i * (W - L - 16) / (n - 1) : (W - L) / 2), Y = v => H - Bm - (v / mx) * (H - Bm - 12);
