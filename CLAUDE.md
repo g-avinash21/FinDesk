@@ -36,3 +36,6 @@ Offline HTML/JavaScript workbench for Indian financial statements, CMA data and 
 
 16. Projected years can be None: only the financial year is prepared and the CMA / Project report options are hidden (hasProj). No amount is negative; drawings never exceed opening capital, capital brought in and the profit of the year (the rest stays as cash in hand). ankCheck (js/core.js) is the one-press bank reading shown on top of Checks.
 17. The balancing figure is cash in hand by default; ssum.plug lets the user choose drawings or closing stock (shiftPlug: closing stock moves with purchases so gross profit is unchanged; cash takes what the chosen figure cannot). Tax and statutory balances are never estimated.
+18. Start next year (
+extYearClient, js/ui.js) opens a new Manual file for the next financial year from the year that follows in this file, so every closing balance is carried forward; the old file is never changed.
+
