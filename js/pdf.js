@@ -108,8 +108,9 @@ const PDFX = (() => {
       defaultStyle: { font: 'Roboto', fontSize: 9, color: '#000' }, info: { title: document.title || 'Fin Desk', creator: 'Fin Desk' } };
   }
   /* a landscape sheet that runs a little over one page is set slightly smaller and written again, so a form is not left with a few rows on a page of their own; a heading is never left alone at the foot of a page */
-  async function blob(root) { root = root || document.querySelector('main'); const km = {}; let out = null, lined = false; BRK = null;
-    for (let pass = 0; pass < 6; pass++) { const dd = build(root, km); if (!dd) throw new Error('nothing to save on this screen'); const spans = {}, used = new Set(), rowPg = {}, wide = dd._wide; let total = 0; delete dd._wide; dd.footer = (pg, count) => { total = count; return null; };
+  async function blob(given) { /* the screen may be redrawn while the PDF is being written: each pass reads the sheets that are on screen at that moment, never ones that have been taken off it */
+    const live = () => given && given.isConnected ? given : document.querySelector('main'); const km = {}; let out = null, lined = false; BRK = null;
+    for (let pass = 0; pass < 6; pass++) { const dd = build(live(), km); if (!dd) throw new Error('nothing to save on this screen'); const spans = {}, used = new Set(), rowPg = {}, wide = dd._wide; let total = 0; delete dd._wide; dd.footer = (pg, count) => { total = count; return null; };
       dd.pageBreakBefore = (n, following) => { (n.pageNumbers || []).forEach(q => used.add(q)); if (n.id && n.id.charAt(0) === 't' && n.pageNumbers && n.pageNumbers.length) { const q = n.id.slice(1).split('_'); (rowPg[q[0]] = rowPg[q[0]] || []).push([+q[1], Math.max.apply(null, n.pageNumbers)]); } if (n.id && n.id.charAt(0) === 's') { const i = n.id.slice(1).split('_')[0]; spans[i] = spans[i] || new Set(); (n.pageNumbers || []).forEach(q => spans[i].add(q)); } return n.headlineLevel === 1 && following.length === 0; };
       out = await new Promise((res, rej) => { try { pdfMake.createPdf(dd).getBlob(b => res(b)); } catch (e) { rej(e); } });
       /* a page with nothing on it but the closing line of a table counts as a spill too */
