@@ -575,9 +575,11 @@ function projectYear(c, prev, k, sch, tw, frac) {
   return y;
 }
 /* typed figures for a calculated year: loans, opening stock and the balancing figures are never typed; the bank balance rebalances */
-function typedFixed(l) { return l.src === 'plug' || l.key === 'odAuto' || l.sec === 'openStock' || !!l.auto || l.key === 'fdAuto'; }
+/* deposits and the interest on them come only from the actual and provisional figures; in a projected year they are never typed or estimated */
+const depOrInt = l => (l.sec === 'income' && (/^(fdInt|sbInt|fdAutoInt)$/.test(l.key || '') || INT_RE.test(l.label || '') || /^interest/i.test(l.label || ''))) || (l.sec === 'invest' && (l.key === 'fd' || FD_RE.test(l.label || '')));
+function typedFixed(l, y) { return l.src === 'plug' || l.key === 'odAuto' || l.sec === 'openStock' || !!l.auto || l.key === 'fdAuto' || !!l.ro || (!!y && y.kind === 'Projected' && depOrInt(l)); }
 function typedYear(c, y, ov) { let ch = 0;
-  y.lines.forEach(l => { const v = ov[l.id]; if (blank(v) || typedFixed(l)) return; y.calc = y.calc || {}; y.calc[l.id] = l.amt; l.amt = r2(+v || 0); l.src = 'typed'; ch++; });
+  y.lines.forEach(l => { const v = ov[l.id]; if (blank(v) || typedFixed(l, y)) return; y.calc = y.calc || {}; y.calc[l.id] = l.amt; l.amt = r2(+v || 0); l.src = 'typed'; ch++; });
   if (!ch) return; const bl = y.lines.find(l => l.sec === 'bank' && l.src === 'plug'), oi = y.lines.findIndex(l => l.key === 'odAuto'); if (oi >= 0) y.lines.splice(oi, 1);
   if (bl) { bl.amt = 0; const g0 = compute(y, c), gap = r2(g0.liab - g0.assets); if (gap >= 0) bl.amt = gap; else y.lines.push({ id: 'odAuto', key: 'odAuto', sec: 'secured', label: 'Bank OD / CC (projected requirement)', amt: -gap, src: 'plug', lk: 'OD' }); }
   y.typed = ch; y.r = compute(y, c); }
@@ -703,7 +705,12 @@ function audit(c, B) {
   if (fd > 0 && !fdI) add('warn', 'Fixed Deposit without FD interest', 'FD of ' + inr(fd) + ' on the Balance Sheet but no interest income is recognised (accrued interest missing?).');
   if (fd > 0 && fdI > 0 && (fdI / fd > 0.11 || fdI / fd < 0.025)) add('info', 'FD interest yield looks unusual', 'Interest ' + inr(fdI) + ' on FD ' + inr(fd) + ' = ' + (fdI / fd * 100).toFixed(1) + '%. Check part-year deposits or accrual.');
   if (sbI > 0 && !r.bank && !L.some(l => l.sec === 'bank')) add('warn', 'Savings interest without a bank account', 'SB interest ' + inr(sbI) + ' is in income but no bank balance is on the Balance Sheet.');
-  if (ra > 0 && !rent) add('warn', 'Rental advance without rent expense', 'Rental advance ' + inr(ra) + ' is an asset but no Rent is charged in the year.');
+  { /* a rental advance is read by its side: paid to a landlord (asset) goes with rent expense; received from a tenant (liability) goes with rental income */
+    const RA = /rent(al)?\s*(advance|deposit)|shop deposit|advance.*(rent|landlord|tenant)|deposit.*(landlord|tenant)/i, amt = p => sum(L.filter(p).map(l => +l.amt || 0));
+    const paid = amt(l => /^(loansAdv|invest)$/.test(l.sec) && (l.key === 'rentAdv' || RA.test(l.label || ''))), recd = amt(l => /^(curLiab|unsecured)$/.test(l.sec) && RA.test(l.label || ''));
+    const rentEx = amt(l => /^(indirect|direct)$/.test(l.sec) && (l.key === 'rent' || /\brent\b|lease/i.test(l.label || ''))), rentIn = amt(l => l.sec === 'income' && /\brent|lease/i.test(l.label || ''));
+    if (paid > 0 && !rentEx) add('warn', 'Rental advance paid without rent expense', 'Rental advance ' + inr(paid) + ' paid to a landlord is shown as an asset, but no Rent is charged as an expense in the year.');
+    if (recd > 0 && !rentIn) add('warn', 'Rental advance received without rental income', 'Rental advance ' + inr(recd) + ' received from a tenant is shown as a liability, but no rental income is shown in the year.'); }
   if (rent > 0 && !ra) add('info', 'Rent paid without a rental advance', 'Rent ' + inr(rent) + ' is charged; confirm whether a shop deposit / advance exists.');
   if (ra > 0 && rent > 0) { const m = ra / (rent / 12); if (m < 2 || m > 18) add('info', 'Rental advance to rent ratio', 'Advance equals ' + m.toFixed(1) + ' months of rent; typical range is 3 to 12 months.'); }
   const a0 = agg(B, 0);
