@@ -624,7 +624,12 @@ function npTarget(c) { const s = c.synth || {}, ask = npAsk(c), ind = getInd(c);
 function provDone(c) { const y0 = parseInt(c.fy, 10) + 1, t = new Date(), m = (t.getFullYear() - y0) * 12 + (t.getMonth() - 3); return m >= 1 && m <= 11 ? m : 12; }
 function provOpts(c) { const n = provDone(c), o = []; for (let k = 1; k <= n; k++) o.push(k); return o; }
 function provMonthsOf(c) { const A = c.assum || {}, d = provDone(c); return blank(A.provMonths) ? d : Math.min(d, Math.max(1, Math.round(+A.provMonths) || d)); } // only completed months can be chosen
-function indHeads(ind, s) {
+/* heads renamed in the tool are renamed in clients saved earlier, and a head ticked under both names is kept once */
+const HEAD_WAS = { 'salaries & staff wages': 'Salaries', 'travelling & conveyance': 'Travelling Expenses' };
+function renameHeads(c) { const rz = c && c.synth && c.synth.rz; if (!rz) return; const fix = a => (a || []).map(l => HEAD_WAS[String(l).toLowerCase()] || l).filter((l, i, x) => x.findIndex(y => String(y).toLowerCase() === String(l).toLowerCase()) === i); ['exp', 'dir', 'inc'].forEach(k => { if (rz[k]) rz[k] = fix(rz[k]); }); if (rz.custom) rz.custom = rz.custom.filter(x => !HEAD_WAS[String(x.label).toLowerCase()]); }
+const PT_KEY = 'x_professional_tax', PT_YEAR = 2500; /* professional tax is a fixed yearly sum set by law (not more than 2,500 a person), never a share of expenses */
+function indHeads(ind, s) { return indHeads0(ind, s).filter((h, i, a) => !/^professional tax$/i.test(h.label) && a.findIndex(x => x.key === h.key) === i); }
+function indHeads0(ind, s) {
   if (s.rz && s.rz.on) return (s.rz.exp || []).map(l => rzHead(ind, l));  if (s.priorHeads && s.priorHeads.length) return s.priorHeads.map(h => ({ key: h.key || 'p_' + slug(h.label), label: h.label, w: Math.max(1, +h.amt || 1), src: 'prior' }));
   const heads = BASE_EXP.map(([label, w, key]) => ({ key: key || 'x_' + slug(label), label, w: key && ind.w[key] != null ? ind.w[key] : w, src: 'industry' }));
   (ind.ex || []).forEach(([label, w, key]) => heads.splice(1 + heads.filter(h => h.nat).length, 0, { key: key || 'x_' + slug(label), label, w, src: 'industry', nat: 1 }));
@@ -660,6 +665,7 @@ function synth(c) {
   const veh = sum(far.rows.filter(b => /vehicle|car\b|lorry|truck/i.test(b.name)).map(b => b.gross)), mach = sum(far.rows.filter(b => /plant|machin/i.test(b.name)).map(b => b.gross));
   if (!rz && veh > 0 && ind.id !== 'transport') { commit('fuel', K.fuel[1], veh * J('fuel', .07, .11), 'linked'); commit('vehIns', 'Vehicle Insurance', veh * J('vi', .018, .026), 'linked'); }
   if (!rz && mach > 0 && nat !== 'T' && !(ind.ex || []).some(e => /machin/i.test(e[0]))) commit('machRep', 'Machinery Repairs & Maintenance', mach * J('mr', .022, .038), 'linked');
+  if (PT_KEY in ov || indHeads0(ind, s).some(h => /^professional tax$/i.test(h.label))) commit(PT_KEY, 'Professional Tax', PT_YEAR, 'linked');
   if ((tot >= 4000000 && !rz) || 'acc' in ov) commit('acc', K.acc[1], Math.round((15000 + tot * 0.0007 * J('acc', .7, 1.2)) / 500) * 500, 'linked');
   let auditFee = 0; if (((tot >= 10000000 || a.audit) && !rz) || 'audit' in ov) auditFee = commit('audit', K.audit[1], Math.round((20000 + tot * 0.0005) * J('aud', .9, 1.15) / 500) * 500, 'linked');
   ['gstFee', 'itcWO', 'procFee', 'intLoan', 'intOD'].forEach(k => { if (k in ov) commit(k, K[k][1], 0, 'doc'); });
@@ -807,7 +813,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
       case 'sales': cp(l, l.amt * (prev.lines.filter(x => x.sec === 'sales').length > 1 ? sJ(l) : sf), 1); break;
       case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') || INT_RE.test(l.label || '') || /^interest/i.test(l.label || '') ? l.amt : /^rent/i.test(l.label || '') ? l.amt * (1 + (+A.rentEsc || 0) / 100) : l.amt * sJ(l), 1); break; // interest follows the deposit (which is carried at the same balance), not the turnover
       case 'direct': cp(l, l.amt * sJ(l), 1); break;
-      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; if (oldInt(l)) { pOI.push(l); break; } cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : drvOf(l) === 'sales' ? l.amt * sJ(l) * ef : drvOf(l) === 'staff' ? l.amt * eJ({ id: 'staff', fix: l.fix, lock: l.lock }) : l.amt * eJ(l), 1); break; // selling costs follow the turnover; salaries, bonus and welfare move together
+      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; if (oldInt(l)) { pOI.push(l); break; } if (/^professional tax$/i.test(l.label || '')) { y.lines.push(Object.assign({}, l, { src: 'proj', lock: false, rule: 'fixed' })); break; } /* a fixed yearly sum by law, paid in full early in the year: not grown, not spread */ cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : drvOf(l) === 'sales' ? l.amt * sJ(l) * ef : drvOf(l) === 'staff' ? l.amt * eJ({ id: 'staff', fix: l.fix, lock: l.lock }) : l.amt * eJ(l), 1); break; // selling costs follow the turnover; salaries, bonus and welfare move together
       case 'purchases': pPur.push(l); break;
       case 'openStock': case 'closeStock': break;
       case 'debtors': pDeb.push(l); break;
@@ -889,7 +895,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
 /* typed figures for a calculated year: loans, opening stock and the balancing figures are never typed; the bank balance rebalances */
 /* deposits and the interest on them come only from the actual and provisional figures; in a projected year they are never typed or estimated */
 const depOrInt = l => (l.sec === 'income' && (/^(fdInt|sbInt|fdAutoInt)$/.test(l.key || '') || INT_RE.test(l.label || '') || /^interest/i.test(l.label || ''))) || (l.sec === 'invest' && (l.key === 'fd' || FD_RE.test(l.label || '')));
-function typedFixed(l, y) { return l.src === 'plug' || l.key === 'odAuto' || l.sec === 'openStock' || !!l.auto || l.key === 'fdAuto' || !!l.ro || (!!y && y.kind === 'Projected' && depOrInt(l)); }
+function typedFixed(l, y) { return l.src === 'plug' || /^professional tax$/i.test(l.label || '') || l.key === 'odAuto' || l.sec === 'openStock' || !!l.auto || l.key === 'fdAuto' || !!l.ro || (!!y && y.kind === 'Projected' && depOrInt(l)); }
 function typedYear(c, y, ov) { let ch = 0;
   y.lines.forEach(l => { const v = ov[l.id]; if (blank(v) || typedFixed(l, y)) return; y.calc = y.calc || {}; y.calc[l.id] = l.amt; l.amt = r2(+v || 0); l.src = 'typed'; ch++; });
   if (!ch) return; const bl = y.lines.find(l => l.sec === 'bank' && l.src === 'plug'), oi = y.lines.findIndex(l => l.key === 'odAuto'); if (oi >= 0) y.lines.splice(oi, 1);
@@ -1562,7 +1568,7 @@ function pruneDrafts(keep) { const n = DB.clients.length; DB.clients = DB.client
 /* long dashes are not used anywhere in the output; clients saved earlier are cleaned the same way when read */
 const deDash = s => String(s == null ? '' : s).replace(/ \u2014 /g, ' - ').replace(/\u2014/g, '-');
 function save() { try { localStorage.setItem(LS, JSON.stringify(DB)); } catch (e) { UI.msg = 'Could not save to browser storage (too large). Use Backup to keep a copy.'; } }
-function load() { try { const d = JSON.parse(deDash(localStorage.getItem(LS) || 'null')); if (d && d.clients && d.clients.length) { DB = d; pruneDrafts(null); } } catch (e) { } if (!DB.clients.length) { DB.clients.push(sample(1)); DB.cur = DB.clients[0].id; } if (!C()) DB.cur = DB.clients[0].id; }
+function load() { try { const d = JSON.parse(deDash(localStorage.getItem(LS) || 'null')); if (d && d.clients && d.clients.length) { DB = d; pruneDrafts(null); DB.clients.forEach(renameHeads); } } catch (e) { } if (!DB.clients.length) { DB.clients.push(sample(1)); DB.cur = DB.clients[0].id; } if (!C()) DB.cur = DB.clients[0].id; }
 function setPath(o, path, v) { const p = path.split('.'); for (let i = 0; i < p.length - 1; i++) { if (o[p[i]] == null) o[p[i]] = isNaN(p[i + 1]) ? {} : []; o = o[p[i]]; } o[p[p.length - 1]] = v; }
 const getPath = (o, path) => path.split('.').reduce((a, k) => a == null ? a : a[k], o);
 const inp = (path, o) => { o = o || {}; const v = getPath(C(), path); return '<input data-p="' + path + '"' + (o.n ? ' data-n' : '') + (o.opt ? ' data-opt' : '') + ' class="' + (o.n ? 'num ' : '') + (o.cls || '') + '" value="' + esc(v == null ? '' : o.n && typeof v === 'number' && Number.isInteger(v) && Math.abs(v) >= 1000 ? inr(v) : v) + '" placeholder="' + esc(o.ph || '') + '"' + (o.w ? ' style="width:' + o.w + 'px"' : '') + '>'; };
@@ -1574,7 +1580,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '5 Dec 2026, 9:16 AM'; // shown in the footer; change when the app is updated
+const BUILD = '5 Dec 2026, 9:21 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
