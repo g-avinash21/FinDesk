@@ -409,7 +409,7 @@ function synth(c) {
   /* by nature of the item: salaries are paid by the month, so the year is twelve times a round monthly sum; the small difference goes to the largest other head */
   if (rz && u === 10 && salH && !isLocked(salH) && salH.v >= 12000) { const v = Math.round(salH.v / 1200) * 1200, d = salH.v - v, o = free.filter(h => h !== salH && h.v > Math.abs(d) * 3).sort((x, y) => y.v - x.v)[0]; if (o) { salH.v = v; o.v += d; } }
   let capNote = null;
-  if (over >= u) { const pl = lines.find(l => l.key === 'purch'); if (!IE && pl && !pl.lock && blank(a.gp)) { pl.amt += over; purch = pl.amt; GP -= over; capNote = ['gp', over]; } else capNote = ['np', over]; }
+  if (over >= u) { const pl = lines.find(l => l.key === 'purch'); if (!IE && pl && !pl.lock && blank(a.gp)) { pl.amt += over; purch = pl.amt; GP -= over; capNote = ['gp', over]; } else { /* purchases are typed and closing stock is worked out: the stock takes it, so the net profit asked for is met */ const cs = !IE && blank(a.gp) ? lines.find(l => l.key === 'closeStock' && l.src === 'plug') : null, tk = cs ? Math.min(over, cs.amt) : 0; if (tk > 0) { cs.amt = r2(cs.amt - tk); GP -= tk; } capNote = tk >= over ? ['gp', over] : ['np', r2(over - tk)]; } }
   heads.forEach(h => put(h.key, 'indirect', h.label, h.fix != null ? h.fix : (h.v || 0), h.src, h.extra ? { extra: 1, lock: true } : null));
   extraOther.forEach(e => lines.push({ id: e.id, key: e.id, sec: e.sec, label: e.label, amt: +e.amt || 0, src: e.src || 'manual', lock: true, extra: 1 }));
   const rank = l => l.sec !== 'indirect' ? 0 : /^int:/.test(l.key) ? 3 : l.src === 'linked' ? 2 : 1;
