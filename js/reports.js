@@ -229,7 +229,7 @@ function drafts(c, m, cs, ds, A) {
   const ind = getInd(c), st = STATUSES[statusOf(c)].toLowerCase(), p = c.proj, a1 = A[Math.min(1, A.length - 1)], aL = A[A.length - 1], act = c.activity || ind.n, nw = p.bizMode === 'new';
   /* the figures never change; only the wording varies, by the client's wording seed */
   const v = (k, arr) => wv(c, k, arr), part = statusOf(c) === 'partnership', who = part ? 'partners' : 'promoter', duties = 'purchases, production / service delivery, sales and finance';
-  const fin = (m.tl ? 'a term loan of ₹ ' + inr(m.tl) : '') + (m.tl && m.wcl ? ' and ' : '') + (m.wcl ? 'a working capital limit of ₹ ' + inr(m.wcl) : ''), own = '₹ ' + inr(m.own) + ' (' + m.ownPct.toFixed(1) + '%)', tc = '₹ ' + inr(m.total);
+  const fin = (m.tl ? 'a term loan of ₹ ' + inr(m.tl) + (p.purpose ? ' for ' + actLow(p.purpose) : '') : '') + (m.tl && m.wcl ? ' and ' : '') + (m.wcl ? 'a working capital limit of ₹ ' + inr(m.wcl) : ''), own = '₹ ' + inr(m.own) + ' (' + m.ownPct.toFixed(1) + '%)', tc = '₹ ' + inr(m.total);
   const cost = !m.total ? '' : !fin ? 'The project cost is estimated at ' + tc + ', to be met by promoter\'s contribution of ' + own + '. ' : v('cost', [
     'The project cost is estimated at ' + tc + ', to be met by ' + fin + ', with promoter\'s contribution of ' + own + '. ',
     'The total cost of the project works out to ' + tc + '. It is proposed to be financed by ' + fin + ', the ' + who + ' bringing in ' + own + '. ',
