@@ -381,9 +381,10 @@ function synth(c) {
     const cogs = rev - R(rev * gp); let dirTot = 0;
     if (rz) (rz.dir || []).forEach(l => { const k = 'dz_' + slug(l), p = ((ind.dir || []).concat(RZ_DIR).find(x => x[0] === l) || [0, 0.4])[1]; dirTot += put(k, 'direct', l, rev * p / 100 * J(k, .75, 1.25), 'industry'); });
     else (ind.dir || []).forEach(([l, p], i) => { dirTot += put('d' + i, 'direct', l, rev * p / 100 * J('d' + i, .9, 1.1), 'industry'); });
-    const close = put('closeStock', 'closeStock', K.closeStock[1], cogs * ind.sd / 365 * J('cs', .93, 1.07), 'industry');
-    const open = isNew ? 0 : put('openStock', 'openStock', K.openStock[1], close * J('os', .84, .95), 'industry');
-    purch = put('purch', 'purchases', nat === 'M' ? 'Purchases - Raw Materials' : 'Purchases', Math.max(0, cogs - dirTot - open + close), 'plug');
+    const csEst = cogs * ind.sd / 365 * J('cs', .93, 1.07), pLab = nat === 'M' ? 'Purchases - Raw Materials' : 'Purchases', byStock = !('closeStock' in ov) && 'purch' in ov; /* the Trading Account balances on purchases, or on closing stock when purchases are typed */ let close, open; if (byStock) { open = isNew ? 0 : put('openStock', 'openStock', K.openStock[1], csEst * J('os', .84, .95), 'industry'); purch = put('purch', 'purchases', pLab, Math.max(0, cogs - dirTot - open + R(csEst)), 'industry'); close = put('closeStock', 'closeStock', K.closeStock[1], Math.max(0, open + purch + dirTot - cogs), 'plug'); } else {
+    close = put('closeStock', 'closeStock', K.closeStock[1], csEst, 'industry');
+    open = isNew ? 0 : put('openStock', 'openStock', K.openStock[1], close * J('os', .84, .95), 'industry');
+    purch = put('purch', 'purchases', pLab, Math.max(0, cogs - dirTot - open + close), 'plug'); }
     GP = rev + close - open - purch - dirTot;
   }
   const budget = (IE ? rev : GP) + svc + incOther - npT - fixed - far.dep;
@@ -419,8 +420,8 @@ function synth(c) {
   if (auditFee) put('auditPay', 'curLiab', K.auditPay[1], auditFee, 'linked');
   const sal = lines.find(l => l.key === 'sal'), el = lines.find(l => l.key === 'elec');
   put('expPay', 'curLiab', K.expPay[1], ((sal ? sal.amt : 0) + (el ? el.amt : 0)) / 12 * J('ep', .7, 1.05), 'industry');
-  if (tot >= 4000000 && nat !== 'A') put('gstPay', 'curLiab', K.gstPay[1], (IE ? tot * 0.18 : Math.max(0, GP) * 0.12) / 12 * J('gst', .5, .9), 'industry');
-  ['ecl', 'ecrl', 'itcUn', 'tds', 'staffAdv', 'tdsPay', 'taxProv'].forEach(k => { if (k in ov) put(k, K[k][0], K[k][1], 0, so[k] || 'doc'); });
+  /* tax and statutory balances (GST payable, TDS payable or receivable, input credit, provision for tax) are facts from the returns: never estimated, shown only when entered */
+  ['ecl', 'ecrl', 'itcUn', 'tds', 'staffAdv', 'gstPay', 'tdsPay', 'taxProv'].forEach(k => { if (k in ov) put(k, K[k][0], K[k][1], 0, so[k] || 'doc'); });
   put('cash', 'cash', K.cash[1], 6500 + tot * 0.0035 * J('cash', .7, 1.3), 'industry');
   const bankLock = 'bank' in ov, capLock = 'capOpen' in ov;
   const bankLine = { id: 'bank', key: 'bank', sec: 'bank', label: K.bank[1], amt: bankLock ? +ov.bank : R(tot * 0.011 * J('bank', .7, 1.4) + 12000), src: bankLock ? (so.bank || 'manual') : 'plug', lock: bankLock };
@@ -433,7 +434,7 @@ function synth(c) {
   let openCap;
   if (isNew && !capLock) { openCap = 0; add = r2(r.assets - otherLiab - np + draw); y.cap.add = add; }
   else if (!capLock) openCap = r2(r.assets - otherLiab - np - add + draw);
-  else { openCap = +ov.capOpen; const gap0 = r2(openCap + np + add - draw + otherLiab - r.assets), cashL = lines.find(l => l.key === 'cash'); /* with the opening capital given, cash in hand balances; the bank balance only when cash cannot */ let g = gap0; if (cashL && !cashL.lock) { const v = Math.max(0, r2(cashL.amt + g)); g = r2(g - (v - cashL.amt)); cashL.amt = v; } /* cash is never negative: what it cannot take goes to the bank balance, and to drawings only when both are fixed */ if (Math.abs(g) >= 0.5) { if (!bankLock) bankLine.amt = r2(bankLine.amt + g); else draw = r2(draw + g); } }
+  else { openCap = +ov.capOpen; const gap0 = r2(openCap + np + add - draw + otherLiab - r.assets), cashL = lines.find(l => l.key === 'cash'); /* with the opening capital given, cash in hand balances; the bank balance only when cash cannot */ let g = gap0; if (cashL) y.cash0 = cashL.amt; if (cashL && !cashL.lock) { const v = Math.max(0, r2(cashL.amt + g)); g = r2(g - (v - cashL.amt)); cashL.amt = v; } /* cash is never negative: what it cannot take goes to the bank balance, and to drawings only when both are fixed */ if (Math.abs(g) >= 0.5) { if (!bankLock) bankLine.amt = r2(bankLine.amt + g); else draw = r2(draw + g); } }
   if (!capLock && !bankLock && nat !== 'A') { /* a derived capital is never negative: the shortfall is held as bank balance */ const sh = isNew ? -add : -openCap; if (sh > 0) { bankLine.amt = r2(bankLine.amt + sh); if (isNew) { add = 0; y.cap.add = 0; } else openCap = 0; } }
   if (nat !== 'A') { /* drawings are never negative and never more than the capital there is to draw on (opening capital, capital brought in, profit of the year): the rest stays as cash in hand */ if (draw < 0) { add = r2(add - draw); draw = 0; y.cap.add = add; } const room = Math.max(0, r2(openCap + np + add)); if (draw > room + 0.5) { const ex = r2(draw - room), cl = lines.find(l => l.key === 'cash'); draw = room; if (cl && !cl.lock) cl.amt = r2(cl.amt + ex); else bankLine.amt = r2(bankLine.amt + ex); y.drawCap = ex; } }
   y.capPlug = capLock ? (bankLock ? 'draw' : 'bank') : isNew ? 'capAdd' : 'capOpen';
@@ -507,6 +508,13 @@ const LENDER_RE = /bank|nbfc|financ|credit card|hire purchase|leasing|\b(term|ve
 /* Calculated years: the bank balance is carried as it last stood and cash in hand is the balancing figure. Cash cannot be negative: a shortfall is first met from the bank balance, and only what remains is shown as an overdraft requirement. */
 const plugLine = y => y.lines.find(l => l.src === 'plug' && (l.sec === 'cash' || l.sec === 'bank'));
 function coverShort(y, short) { y.lines.filter(l => l.sec === 'bank' && l.b0 != null && l.src === 'proj' && l.amt > 0).forEach(l => { const t = Math.min(l.amt, short); l.amt = r2(l.amt - t); short = r2(short - t); }); if (short > 0) y.lines.push({ id: 'odAuto', key: 'odAuto', sec: 'secured', label: 'Bank OD / CC (projected requirement)', amt: short, src: 'plug', lk: 'OD' }); }
+/* the balancing figure is cash in hand; when the user chooses drawings or closing stock, cash is kept near its usual level and the difference is moved there:
+   to drawings (never negative, never more than the capital there is to draw on) or to closing stock with purchases moved by the same amount, so the gross profit is unchanged.
+   Cash in hand still takes whatever the chosen figure cannot, so the Balance Sheet always tallies. */
+function shiftPlug(y, c) { const mode = c.assum.plug; delete y.plugNote; if (!mode || y.cash0 == null || y.kind === 'Actual') return; const cl = y.lines.find(l => l.sec === 'cash' && !l.lock); if (!cl) return; const delta = r2(cl.amt - y.cash0); if (Math.abs(delta) < 10) return; let ap = 0;
+  if (mode === 'draw' && natureOf(c) !== 'A') { if (y.partners && y.partners.length) { const tr = sum(y.partners.map(p => +p.ratio || 0)) || 1; ap = delta; y.partners.forEach(p => { if (+p.ratio > 0) ap = Math.max(ap, -(+p.draw || 0) * tr / p.ratio); }); ap = Math.trunc(ap / 10) * 10; let acc = 0; y.partners.forEach((p, i) => { const v = i === y.partners.length - 1 ? r2(ap - acc) : Math.round(ap * (+p.ratio || 0) / tr); acc += v; p.draw = Math.max(0, r2((+p.draw || 0) + v)); }); } else if (y.cap) { const r = compute(y, c), room = Math.max(0, r2((+y.cap.open || 0) + (+y.cap.add || 0) + r.np)), d0 = +y.cap.draw || 0, d1 = Math.min(room, Math.max(0, d0 + delta)); ap = Math.trunc((d1 - d0) / 10) * 10; y.cap.draw = r2(d0 + ap); } }
+  else if (mode === 'stock') { const cs = y.lines.find(l => l.sec === 'closeStock'), pu = y.lines.find(l => l.sec === 'purchases'); if (cs && pu && !cs.lock && !pu.lock) { ap = Math.trunc(Math.max(delta, -cs.amt, -pu.amt) / 10) * 10; cs.amt = r2(cs.amt + ap); pu.amt = r2(pu.amt + ap); } }
+  if (ap) { cl.amt = r2(cl.amt - ap); y.plugNote = [mode, ap]; } }
 function rebalance(y, c) { const bl = plugLine(y), oi = y.lines.findIndex(l => l.key === 'odAuto'); if (oi >= 0) y.lines.splice(oi, 1); if (!bl) return; y.lines.forEach(l => { if (l.sec === 'bank' && l.b0 != null && l.src === 'proj') l.amt = l.b0; }); bl.amt = 0; const g0 = compute(y, c), gap = r2(g0.liab - g0.assets); if (gap >= 0) bl.amt = gap; else coverShort(y, -gap); }
 const oldLoan = l => !l.auto && l.amt >= 0 && l.key !== 'odAuto' && !ODRE.test(l.label || '') && (l.sec === 'secured' || (l.sec === 'unsecured' && LENDER_RE.test(l.label || '')));
 const oldInt = l => l.sec === 'indirect' && !l.auto && !l.rule && /interest/i.test(l.label || '') && !ODRE.test(l.label || '') && !/unsecured|partner|director|relative|friend|capital|delay|late|gst|tds|tax/i.test(l.label || '') && (l.key === 'intLoan' || /loan|bank|financ|borrow/i.test(l.label || ''));
@@ -539,7 +547,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
       case 'purchases': pPur.push(l); break;
       case 'openStock': case 'closeStock': break;
       case 'debtors': pDeb.push(l); break;
-      case 'curLiab': if (l.key === 'creditors') pCred.push(l); else cp(l, l.key === 'gstPay' || /\bgst\b/i.test(l.label || '') ? l.amt * sf : l.amt); break; /* GST payable follows the turnover */
+      case 'curLiab': if (l.key === 'creditors') pCred.push(l); else cp(l, l.amt); break; /* statutory dues are carried as they last stood, never estimated */
       case 'secured': if (l.key === 'odAuto') break; if (oldLoan(l)) pOld.push(l); else cp(l, l.amt); break;
       case 'cash': pCash.push(l); break;
       case 'bank': pBank.push(l); break;
@@ -581,7 +589,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
   const sl = schemeLines(c, k, sch); sl.lines.forEach(l => y.lines.push(l));
   const fdPrev = sum(prev.lines.filter(l => l.key === 'fdAuto').map(l => l.amt)); if (fdPrev > 0) y.lines.push({ id: 'fdAutoInt', key: 'fdAutoInt', sec: 'income', label: 'Interest on Term Deposits', amt: rn(fdPrev * (+A.fdRate || 0) / 100 * fr), src: 'proj', auto: 1 });
   pBank.forEach(l => y.lines.push(Object.assign({}, l, { src: 'proj', lock: false, b0: l.amt })));
-  pCash.forEach((l, i) => y.lines.push(Object.assign({}, l, { amt: i ? l.amt : 0, src: i ? 'proj' : 'plug', lock: false })));
+  y.cash0 = pCash.length ? pCash[0].amt : 0; pCash.forEach((l, i) => y.lines.push(Object.assign({}, l, { amt: i ? l.amt : 0, src: i ? 'proj' : 'plug', lock: false })));
   if (!pCash.length) y.lines.push({ id: 'cash', key: 'cash', sec: 'cash', label: K.cash[1], amt: 0, src: 'plug' });
   const bankLine = y.lines.find(l => l.src === 'plug' && l.sec === 'cash');
   // projections move upward and smoothly: each ordinary expense head stays between a small rise and a moderate rise over the previous year,
@@ -612,7 +620,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
   const r = compute(y, c), gap = r2(r.liab - r.assets);
   if (gap >= 0) { const capB = Math.max(50000, r.revenue / fr * 0.05), ex = A.sweep !== true ? 0 : Math.floor((gap - capB) / 10000) * 10000; // deposits and the interest on them are carried as per the last actual figures; surplus cash is moved to new term deposits only when the user asks for it
     if (ex >= 50000) { const f = y.lines.find(l => l.key === 'fdAuto'); if (f) f.amt += ex; else y.lines.push({ id: 'fdAuto', key: 'fdAuto', sec: 'invest', label: 'Term Deposits with Bank', amt: ex, src: 'proj' }); bankLine.amt = r2(gap - ex); } else bankLine.amt = gap; } else coverShort(y, -gap);
-  y.r = compute(y, c);
+  shiftPlug(y, c); y.r = compute(y, c);
   return y;
 }
 /* typed figures for a calculated year: loans, opening stock and the balancing figure are never typed; cash in hand rebalances */
@@ -622,14 +630,14 @@ function typedFixed(l, y) { return l.src === 'plug' || /^professional tax$/i.tes
 function typedYear(c, y, ov) { let ch = 0;
   y.lines.forEach(l => { const v = ov[l.id]; if (blank(v) || typedFixed(l, y)) return; y.calc = y.calc || {}; y.calc[l.id] = l.amt; l.amt = r2(+v || 0); l.src = 'typed'; ch++; });
   if (!ch) return; rebalance(y, c);
-  y.typed = ch; y.r = compute(y, c); }
+  shiftPlug(y, c); y.typed = ch; y.r = compute(y, c); }
 function buildYears(c, tw) {
   tw = tw || {}; c.assum.prov = c.assum.years !== 0; // the order is always: financial year, then the provisional year, then the projected years; with projected years set to none, only the financial year is prepared
   const A = c.assum, n = Math.min(10, Math.max(0, +A.years || 0)) + (A.prov ? 1 : 0);
   const sch = c.loans.map(l => ({ l, s: loanSched(Object.assign({}, l, { rate: (+l.rate || 0) + (tw.rate || 0) }), n + 2) }));
   const b = c.mode === 'synth' ? synth(c) : resolveBase(c, sch);
   if (c.mode === 'synth') (c.synth.extra || []).forEach(e => { const l = b.lines.find(x => x.key === e.id); if (l) { l.rule = e.rule; l.rp = e.rp; l.nonop = e.nonop; l.cust = 1; l.src = 'custom'; } });
-  b.r = compute(b, c); const Y = [b];
+  if (b.synth) shiftPlug(b, c); b.r = compute(b, c); const Y = [b];
   const stress = !!(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate);
   for (let k = 1; k <= n; k++) { const yk = projectYear(c, Y[k - 1], k, sch, tw); if (A.projEdit && A.projOv && A.projOv[k] && !stress) typedYear(c, yk, A.projOv[k]); Y.push(yk); } /* a figure typed for a projected year (only when switched on) replaces the calculated one; the next year is built on it */
   const pm = provMonthsOf(c); let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
