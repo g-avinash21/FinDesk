@@ -5,18 +5,24 @@ const x2 = v => v == null || !isFinite(v) ? '-' : v.toFixed(2);
 const pc = v => v == null || !isFinite(v) ? '-' : v.toFixed(1) + '%';
 // wording of the activity in sentences. compromise (lib/compromise.min.js) tells whether the phrase starts with an action
 // ("manufacturing of paper cups") or names a trade ("hardware and paints retail"), so the sentence reads correctly either way.
-const actLow = act => String(act || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').split(' ').map(w => /^[A-Z0-9&\/-]{2,}$/.test(w) ? w : w.toLowerCase()).join(' ');
+/* a lead-in typed with the activity ("engaged in", "business of", "doing") is dropped, since the sentence supplies its own */
+const actLow = act => String(act || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').replace(/^(?:(?:is|are)\s+)?(?:(?:engaged|involved|occupied)\s+in|carrying\s+on|carries\s+on|doing|does|into)\s+(?:the\s+)?(?:(?:business|trade|activity|work)\s+of\s+)?(?=\S)/i, '').replace(/^(?:the\s+)?(?:business|trade|activity)\s+of\s+(?=\S)/i, '').split(' ').map(w => /^[A-Z0-9&\/-]{2,}$/.test(w) ? w : w.toLowerCase()).join(' ');
 function actIsAction(act) { const a = actLow(act), tg = teachGet()[a.toLowerCase()]; if (tg) return tg === 'act'; /* the user's own correction comes first */ if (/^(manufactur|trading|dealing|running|providing|selling|processing|supplying|retailing|wholesaling|operating|undertaking|making|rendering|carrying)\w*\b/.test(a)) return true;
   try { if (typeof nlp === 'function') { const first = nlp(a).terms().first(); return first.has('#Gerund') || (first.has('#Verb') && /ing$/.test(first.text())); } } catch (e) { } return /^\w+ing\b/.test(a); }
 /* common-sense word order: "concrete blocks manufacturing" reads as "manufacturing of concrete blocks"; a shop, hotel or clinic is "run" */
-const ACT_PLACE = /\b(shop|shops|store|bunk|hotel|lodge|restaurant|canteen|mess|clinic|nursing home|hospital|pharmacy|laboratory|centre|center|parlour|salon|gym|studio|garage|station|workshop|laundry|dry cleaners|school|nursery|crusher|plant|godown|warehouse|cold storage|tent house|bakery|press|mill|loom|unit|farm|dairy)$/;
+const ACT_PLACE = /\b(shop|shops|store|bunk|hotel|lodge|restaurant|canteen|mess|clinic|nursing home|hospital|pharmacy|laboratory|centre|center|parlour|salon|gym|studio|garage|station|workshop|laundry|dry cleaners|school|nursery|crusher|plant|godown|warehouse|cold storage|tent house|bakery|press|mill|loom|unit|farm|dairy|mart|supermarket|showroom|outlet|stall|dhaba|emporium|depot|hostel|theatre|function hall|kalyana mantapa|choultry|bunk)s?$/;
 function actNorm(act) { let a = actLow(act); if (teachGet()[a.toLowerCase()]) return [a, actIsAction(act)]; if (actIsAction(act)) return [a, true];
   let m = a.match(/^(.+?)\s+(retail|wholesale)(?:\s+(?:business|trade))?$/i); if (m) return [(m[2].toLowerCase() === 'retail' ? 'retailing of ' : 'wholesaling of ') + m[1], true];
   m = a.match(/^(retail|wholesale)\s+(?:of|in)\s+(.+)$/i); if (m) return [(m[1].toLowerCase() === 'retail' ? 'retailing of ' : 'wholesaling of ') + m[2], true];
   m = a.match(/^(.+?)\s+([a-z]+ing)$/i); if (m && TRADE_ACTS.includes(m[2].toLowerCase())) return /^(manufacturing|trading|retailing|wholesaling|processing|fabricating|distributing|supplying|exporting|importing|packing|bottling|recycling|repairing|servicing|moulding|casting|weaving|dyeing|polishing|milling|crushing)$/i.test(m[2]) ? [m[2].toLowerCase() + (m[2].toLowerCase() === 'trading' ? ' in ' : ' of ') + m[1], true] : [a, true];
-  if (ACT_PLACE.test(a.toLowerCase())) return ['running ' + (/s$/.test(a) && !/(press|mess)$/i.test(a) ? '' : /^[aeiou]/i.test(a) ? 'an ' : 'a ') + a, true, 1];
+  if (ACT_PLACE.test(a.toLowerCase())) { const one = a.replace(/\bstores$/i, 'store'); /* "provision stores" is one store by its usual name */ return ['running ' + (/s$/.test(one) && !/(press|mess)$/i.test(one) ? '' : /^[aeiou]/i.test(one) ? 'an ' : 'a ') + one, true, 1]; }
+  /* by nature of the wording: a bare trade, a service, a line of work, or a person's calling */
+  if (/^(retail|wholesale)(\s+(trade|business))?$/i.test(a)) return [a.split(' ')[0].toLowerCase() + ' trade', true];
+  if (/\bservices?$/i.test(a)) return ['providing ' + a, true];
+  if (/\b(works?|contracts?|jobs?)$/i.test(a)) return [a, true];
+  if (/\b(contractor|dealer|trader|agent|distributor|stockist|supplier|manufacturer|consultant|broker|merchant|exporter|importer|retailer|wholesaler|transporter|caterer|builder|developer|fabricator|printer|tailor)$/i.test(a)) return ['the business of ' + (/^[aeiou]/i.test(a) ? 'an ' : 'a ') + a, true];
   return [a, false]; }
-function actPhrase(act, nw) { const nm = actNorm(act), a = nm[0], action = nm[1]; if (nw && nm[2]) return 'proposing to set up ' + a.replace(/^running /, ''); return nw ? (action ? 'proposing to take up ' + a : 'proposing to set up a business of ' + a) : (action ? 'engaged in ' + a : 'engaged in the business of ' + a); }
+function actPhrase(act, nw) { const nm = actNorm(act), a = nm[0], action = nm[1]; if (nw && nm[2]) return 'proposing to set up ' + a.replace(/^running /, ''); if (nw && /^providing /.test(a)) return 'proposing to provide ' + a.slice(10); return nw ? (action ? 'proposing to take up ' + a : 'proposing to set up a business of ' + a) : (action ? 'engaged in ' + a : 'engaged in the business of ' + a); }
 function myTable(A, rows, o) {
   o = o || {}; let h = '<table class="M"><tr><th style="text-align:left">' + (o.h || 'Particulars') + '</th>' + A.map(a => '<th>' + a.label + '<br><span class="k">' + a.kind + '</span></th>').join('') + '</tr>';
   rows.forEach(r => { if (r.h) { h += '<tr><td class="h">' + r.h + '</td>' + A.map(() => '<td></td>').join('') + '</tr>'; return; }
