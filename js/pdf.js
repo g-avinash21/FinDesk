@@ -58,6 +58,11 @@ const PDFX = (() => {
       row.forEach((c, ci) => { const b = c.border = c.border.slice(); if (tbB.l && ci === 0) b[0] = true; if (tbB.t && ri === 0) b[1] = true; if (tbB.r && ci + (c.colSpan || 1) >= N) b[2] = true; if (tbB.b && ri + (c.rowSpan || 1) >= grid.length) b[3] = true; }); });
     const padH = 3.5, usable = Math.max(60, avail - N * padH * 2 - (N + 1) * 0.6);
     let widths; if (wRow) { const tot = wRow.reduce((s, c) => s + c._w, 0), full = tb.offsetWidth >= tb.parentElement.clientWidth * 0.9 || tot * PT > usable; const sc = full ? usable / tot : PT; widths = wRow.map(c => Math.max(8, c._w * sc - (full ? 0 : padH * 2))); } else widths = Array(N).fill('*');
+    /* no word is broken across lines: a column is never narrower than its longest word; the room comes from the columns that have some to spare */
+    if (wRow) { const strs = x => typeof x === 'string' ? [x] : Array.isArray(x) ? [].concat.apply([], x.map(strs)) : x && x.text != null ? strs(x.text) : [], fsOf = x => (x && x.fontSize) || (x && Array.isArray(x.text) && x.text.map(fsOf).filter(Boolean)[0]) || 0, need = Array(N).fill(0);
+      grid.forEach(row => row.forEach((c, ci) => { if (c._ph || c.colSpan) return; const fs = fsOf(c) || 9, lw = Math.max.apply(null, [0].concat(strs(c).join(' ').split(/[\s\-\/]+/).map(w => w.length))); need[ci] = Math.max(need[ci], lw * fs * (c.bold ? 0.6 : 0.56) + 2); }));
+      let lack = 0; widths.forEach((w, i) => { if (w < need[i]) { lack += need[i] - w; widths[i] = need[i]; } });
+      if (lack > 0) { const spare = widths.map((w, i) => Math.max(0, w - need[i])), ts = spare.reduce((s, v) => s + v, 0); if (ts > 0) { const kq = Math.min(1, lack / ts); widths = widths.map((w, i) => w - spare[i] * kq); } } }
     const tid = TSEQ++, brk = BRK && BRK[tid];
     grid.forEach((row, ri) => { const f = row.find(c => !c._ph && c.text && (typeof c.text !== 'string' || c.text.trim())); if (f) f.id = 't' + tid + '_' + ri;
       if (brk && brk.has(ri)) { row.forEach(c => { c.border = c.border.slice(); c.border[3] = true; }); if (!head && grid[ri + 1]) grid[ri + 1].forEach(c => { c.border = c.border.slice(); c.border[1] = true; }); } });
