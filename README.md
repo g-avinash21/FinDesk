@@ -64,4 +64,4 @@ Figures produced by this tool are working papers. Review them before they go to 
 
 ## Third-party components
 
-ExcelJS, SheetJS, PDF.js, Fuse.js, wink-nlp, pdfmake, big.js and the Inter typeface, each under its own licence.
+ExcelJS, SheetJS, PDF.js, Fuse.js, compromise, pdfmake, big.js and the Inter typeface, each under its own licence.

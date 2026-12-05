@@ -3,12 +3,12 @@
 const allAgg = () => B.Y.map((y, i) => agg(B, i));
 const x2 = v => v == null || !isFinite(v) ? '-' : v.toFixed(2);
 const pc = v => v == null || !isFinite(v) ? '-' : v.toFixed(1) + '%';
-// wording of the activity in sentences. wink-nlp (lib/wink-nlp.js) tells whether the phrase starts with an action
+// wording of the activity in sentences. compromise (lib/compromise.min.js) tells whether the phrase starts with an action
 // ("manufacturing of paper cups") or names a trade ("hardware and paints retail"), so the sentence reads correctly either way.
 /* a lead-in typed with the activity ("engaged in", "business of", "doing") is dropped, since the sentence supplies its own */
 const actLow = act => String(act || '').trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '').replace(/^(?:(?:is|are)\s+)?(?:(?:engaged|involved|occupied)\s+in|carrying\s+on|carries\s+on|doing|does|into)\s+(?:the\s+)?(?:(?:business|trade|activity|work)\s+of\s+)?(?=\S)/i, '').replace(/^(?:the\s+)?(?:business|trade|activity)\s+of\s+(?=\S)/i, '').split(' ').map(w => /^[A-Z0-9&\/-]{2,}$/.test(w) ? w : w.toLowerCase()).join(' ');
 function actIsAction(act) { const a = actLow(act), tg = teachGet()[a.toLowerCase()]; if (tg) return tg === 'act'; /* the user's own correction comes first */ if (/^(manufactur|trading|dealing|running|providing|selling|processing|supplying|retailing|wholesaling|operating|undertaking|making|rendering|carrying)\w*\b/.test(a)) return true;
-  const r = WINK.read(a); if (r && r.w.length) return /ing$/i.test(r.w[0]) && r.pos[0] === 'VERB'; return /^\w+ing\b/.test(a); }
+  const r = WORDS.read(a); if (r && r.w.length) return /ing$/i.test(r.w[0]) && r.pos[0] === 'VERB'; return /^\w+ing\b/.test(a); }
 /* common-sense word order: "concrete blocks manufacturing" reads as "manufacturing of concrete blocks"; a shop, hotel or clinic is "run" */
 const ACT_PLACE = /\b(shop|shops|store|bunk|hotel|lodge|restaurant|canteen|mess|clinic|nursing home|hospital|pharmacy|laboratory|centre|center|parlour|salon|gym|studio|garage|station|workshop|laundry|dry cleaners|school|nursery|crusher|plant|godown|warehouse|cold storage|tent house|bakery|press|mill|loom|unit|farm|dairy|mart|supermarket|showroom|outlet|stall|dhaba|emporium|depot|hostel|theatre|function hall|kalyana mantapa|choultry|bunk)s?$/;
 function actNorm(act) { let a = actLow(act); if (teachGet()[a.toLowerCase()]) return [a, actIsAction(act)];
@@ -22,7 +22,7 @@ function actNorm(act) { let a = actLow(act); if (teachGet()[a.toLowerCase()]) re
   if (/^(retail|wholesale)(\s+(trade|business))?$/i.test(a)) return [a.split(' ')[0].toLowerCase() + ' trade', true];
   if (/\bservices?$/i.test(a)) return ['providing ' + a, true];
   if (/\b(works?|contracts?|jobs?)$/i.test(a)) return [a, true];
-  { const r = WINK.read(a); if (r && r.w.length > 1 && /ing$/i.test(r.w[r.w.length - 1]) && r.pos[r.pos.length - 1] === 'VERB') return [a, true]; } /* "agarbathi making" */
+  { const r = WORDS.read(a); if (r && r.w.length > 1 && /ing$/i.test(r.w[r.w.length - 1]) && r.pos[r.pos.length - 1] === 'VERB') return [a, true]; } /* "agarbathi making" */
   return [a, false]; }
 function actPhrase(act, nw) { const nm = actNorm(act), a = nm[0], action = nm[1]; if (nw && nm[2]) return 'proposing to set up ' + a.replace(/^running /, ''); if (nw && /^providing /.test(a)) return 'proposing to provide ' + a.slice(10); return nw ? (action ? 'proposing to take up ' + a : 'proposing to set up a business of ' + a) : (action ? 'engaged in ' + a : 'engaged in the business of ' + a); }
 function myTable(A, rows, o) {
@@ -208,9 +208,9 @@ function svgSplit(items) { // horizontal bars: expense composition
 }
 
 /* ---------- Project Report ---------- */
-/* what the business sells, in its own words, for use inside a sentence: "hardware and paints", "its services". wink-nlp checks that the words lifted from the activity are a noun phrase. */
+/* what the business sells, in its own words, for use inside a sentence: "hardware and paints", "its services". compromise checks that the words lifted from the activity are a noun phrase. */
 function actGoods(c) { const ind = getInd(c), nat = natureOf(c), a = actNorm(c.activity || ind.n)[0], m = a.match(/\b(?:of|in)\s+(.+)$/); let g = m ? m[1] : null;
-  if (g) { const r = WINK.read(g); if (r && !r.pos.some(x => x === 'NOUN' || x === 'PROPN')) g = null; } if (g && g.length > 60) g = null;
+  if (g) { const r = WORDS.read(g); if (r && !r.pos.some(x => x === 'NOUN')) g = null; } if (g && g.length > 60) g = null;
   return g || (nat === 'M' ? 'its products' : nat === 'T' ? 'the goods it deals in' : 'its services'); }
 /* the business in its setting: demand, outside factors, competition, how the unit competes, how it will grow and how it is watched. Worded from the nature of the business; figures are never touched. */
 function bizWords(c, capex) { const nat = natureOf(c), nw = !!(c.proj && c.proj.bizMode === 'new'), part = statusOf(c) === 'partnership', who = part ? 'partners' : 'promoter', G = actGoods(c), own = /^(its|the) /.test(G), v = (k, arr) => wv(c, k, arr), T = nat === 'T', M = nat === 'M';
