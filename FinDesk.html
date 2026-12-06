@@ -162,7 +162,7 @@ pre{white-space:pre-wrap;font-size:11px}
  *{color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 .sheet.anx>table.T.one{width:64%;margin-left:auto;margin-right:auto}
-</style>
+.split{display:flex;align-items:flex-start}.sp-a{flex:0 0 48%;min-width:320px;overflow-x:auto}.sp-h{flex:0 0 6px;align-self:stretch;min-height:200px;cursor:col-resize;background:#c8c8c8;margin:0 8px;border-radius:3px;touch-action:none}.sp-h:hover,.sp-h:focus-visible{background:#555}.sp-b{flex:1 1 0;min-width:320px;position:sticky;top:64px;max-height:calc(100vh - 76px);overflow:auto}.sp-b .no-print,.sp-b .bar,.sp-b .badge{display:none}.sp-kpi{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13px;padding:7px 10px;border:1px solid currentColor;border-radius:6px;margin-bottom:8px;position:sticky;top:0;z-index:2;background:var(--surface,#fff)}.wrap:has(.split){max-width:none}td.num,td.n{font-variant-numeric:tabular-nums}@media(max-width:900px){.sp-h,.sp-b{display:none}.sp-a{flex-basis:100%!important}}@media print{.sp-h,.sp-b,.sp-tog{display:none}}</style>
 </head>
 <body>
 <div id="app"></div>
@@ -1025,7 +1025,7 @@ function entryChecks(c, B) { const out = [], add = (s, t, d) => out.push([s, t, 
   const grp = new Map(); out.forEach(x => { const i = x[1].lastIndexOf(' - '), k = x[0] + '|' + (i > 0 ? x[1].slice(0, i) : x[1]); if (!grp.has(k)) grp.set(k, []); grp.get(k).push(x); });
   return [...grp.values()].map(g => g.length === 1 ? g[0] : [g[0][0], g[0][1] + ' and ' + (g.length - 1) + (g.length === 2 ? ' more period' : ' more periods'), g[0][2] + ' Also: ' + g.slice(1).map(x => x[1].slice(x[1].lastIndexOf(' - ') + 3)).join(', ') + '.']); }
 function audit(c, B) {
-  const out = [], add = (sev, t, d) => out.push({ sev, t: ieWord(t, c), d: ieWord(d, c) }), y = B.Y[0]; B.Y.forEach((yy, i) => { if (!i || !yy.typed) return; const pv = B.Y[i - 1], big = []; yy.lines.filter(l => l.src === 'typed' && /^(sales|income|direct|indirect|purchases)$/.test(l.sec)).forEach(l => { const p = pv.lines.find(x => x.id === l.id); if (p && p.amt > 0 && (l.amt < p.amt * 0.7 || l.amt > p.amt * 1.5)) big.push(l.label + ' ' + inr(p.amt) + ' to ' + inr(l.amt)); }); add('info', 'Typed figures in ' + yy.label, yy.typed + (yy.typed === 1 ? ' figure was' : ' figures were') + ' typed over the calculated ones on Books; the bank balance was rebalanced.'); if (false) add('warn', 'Net profit falls in ' + yy.label + ' after the typed figures', inr(pv.r.np) + ' in ' + pv.label + ', ' + inr(yy.r.np) + ' in ' + yy.label + '. A lender will ask why.'); if (big.length) add('warn', 'Typed figures move sharply in ' + yy.label, big.slice(0, 4).join('; ') + '.'); }); if (natureOf(c) !== 'A' && B.Y.some(q => q.typed)) B.Y.forEach((yy, i) => { if (i && (yy.typed || B.Y[i - 1].typed) && yy.r.np < B.Y[i - 1].r.np) add('warn', 'Net profit falls in ' + yy.label + ' (typed figures)', inr(B.Y[i - 1].r.np) + ' in ' + B.Y[i - 1].label + ', ' + inr(yy.r.np) + ' in ' + yy.label + '. A lender will ask why.'); }); entryChecks(c, B).forEach(x => add(x[0], x[1], x[2]));
+  const out = [], add = (sev, t, d) => out.push({ sev, t: ieWord(t, c), d: ieWord(d, c) }), y = B.Y[0]; if (c.dpr && c.dpr.schemeW && typeof SCHEME_TEXT !== 'undefined' && SCHEME_TEXT[c.dpr.schemeW] && (SCHEME_TEXT[c.dpr.schemeW].verify || []).length) add('info', 'Scheme figures to be verified - ' + SCHEME_TEXT[c.dpr.schemeW].n, 'Not printed until you type them in the notes on the finance: ' + SCHEME_TEXT[c.dpr.schemeW].verify.join('; ') + '.'); B.Y.forEach((yy, i) => { if (!i || !yy.typed) return; const pv = B.Y[i - 1], big = []; yy.lines.filter(l => l.src === 'typed' && /^(sales|income|direct|indirect|purchases)$/.test(l.sec)).forEach(l => { const p = pv.lines.find(x => x.id === l.id); if (p && p.amt > 0 && (l.amt < p.amt * 0.7 || l.amt > p.amt * 1.5)) big.push(l.label + ' ' + inr(p.amt) + ' to ' + inr(l.amt)); }); add('info', 'Typed figures in ' + yy.label, yy.typed + (yy.typed === 1 ? ' figure was' : ' figures were') + ' typed over the calculated ones on Books; the bank balance was rebalanced.'); if (false) add('warn', 'Net profit falls in ' + yy.label + ' after the typed figures', inr(pv.r.np) + ' in ' + pv.label + ', ' + inr(yy.r.np) + ' in ' + yy.label + '. A lender will ask why.'); if (big.length) add('warn', 'Typed figures move sharply in ' + yy.label, big.slice(0, 4).join('; ') + '.'); }); if (natureOf(c) !== 'A' && B.Y.some(q => q.typed)) B.Y.forEach((yy, i) => { if (i && (yy.typed || B.Y[i - 1].typed) && yy.r.np < B.Y[i - 1].r.np) add('warn', 'Net profit falls in ' + yy.label + ' (typed figures)', inr(B.Y[i - 1].r.np) + ' in ' + B.Y[i - 1].label + ', ' + inr(yy.r.np) + ' in ' + yy.label + '. A lender will ask why.'); }); entryChecks(c, B).forEach(x => add(x[0], x[1], x[2]));
   /* continuity between the periods: an item (bank account, deposit, customer, supplier, advance, income or expense head) shown in one period
      and not in another, in any combination of actual, provisional and projected. It may be genuine (a new account opened, a new customer or
      supplier, a head that stopped), so it is a caution and not an error. Loans begin and end by their repayment schedule, and the balancing
@@ -1215,32 +1215,46 @@ function bankReady(c, B) { const bm = bankMetrics(c, B), ds = dscrSet(B), m = me
   if (c.mode === 'synth' || /estimat/i.test(c.baseKind || '')) add(null, 'Base year figures are estimates', 'A bank compares the past years with the returns filed (income-tax return, GST returns) and the bank statements. Make sure the base year agrees with them, or replace it with the actual figures under Books.');
   add(null, 'Papers usually asked for', 'KYC of the applicant, Udyam registration, GST returns, income-tax returns with statements for the last 2 to 3 years, bank statements for 6 to 12 months, statements of running loans, quotations for what is to be bought and details of the security offered.');
   return rows; }
+/* Optimise for bank norms. Only the estimates for projected years are moved (growth by not more than 3 points, expense rise by not more than 2 points, gross margin within the industry band, drawings,
+   and the period of a loan that is proposed, never one already running); actual figures are never touched. Each step is tried on its own and kept
+   only if it brings the norms nearer without adding a new point in Bank check and with every Balance Sheet still tallying. Everything can be undone. */
 function optimize(c) {
-  const A = c.assum, ind = getInd(c), B0 = buildYears(c), r0 = B0.Y[0].r, m0 = bankMetrics(c, B0);
+  const A = c.assum, ind = getInd(c), B0 = buildYears(c), r0 = B0.Y[0].r, isNewLoan = l => l.kind !== 'OD' && (/^sch/.test(l.id || '') || (+l.fromYear || 0) >= 1) && (+l.months || 0) > 0;
+  const undo = { g: A.g, expG: A.expG, drawPct: A.drawPct, gp: A.gp, months: c.loans.map(l => [l.id, l.months]) };
   const eff = { g: +A.g || 0, expG: +A.expG || 0, drawPct: blank(A.drawPct) ? R((r0.np > 0 ? Math.min(.95, r0.draw / r0.np) : .6) * 100) : +A.drawPct, gp: blank(A.gp) ? (r0.sales ? r2(r0.gp / r0.sales * 100) : null) : +A.gp };
-  const before = Object.assign({}, eff, { months: c.loans.map(l => +l.months || 0) }), hasGP = eff.gp != null && !isIE(c), gpMax = hasGP ? Math.max(eff.gp, Math.min(ind.gr[1] || eff.gp + 3, eff.gp + 3)) : 0;
-  const met = m => ({ d: m.minDscr == null || m.minDscr >= 1.5, c: m.minCR == null || m.minCR >= 1.33, t: m.maxTol <= 3 });
-  const set = () => { A.g = eff.g; A.expG = eff.expG; A.drawPct = eff.drawPct; if (hasGP) A.gp = eff.gp; };
-  let m = m0, it = 0;
+  const before = Object.assign({}, eff, { months: c.loans.map(l => +l.months || 0) }), hasGP = eff.gp != null && !isIE(c), gpMax = hasGP ? Math.max(eff.gp, Math.min(ind.gr[1] || eff.gp + 3, eff.gp + 3)) : 0, canDraw = natureOf(c) !== 'A';
+  const read = () => { const Bn = buildYears(c), m = bankMetrics(c, Bn), ds = dscrSet(Bn); let pts = 0; try { pts = bankCheck(c, Bn).items.filter(i => i.sev === 'err' || i.sev === 'warn').length; } catch (e) { } return { minDscr: ds.rows.length ? ds.min : null, avgDscr: ds.rows.length ? ds.avg : null, minCR: m.minCR, maxTol: m.maxTol, pts, tally: Bn.Y.every(y => Math.abs(y.r.diff) < 0.5) }; };
+  const met = m => ({ d: m.minDscr == null || m.minDscr >= 1.25, a: m.avgDscr == null || m.avgDscr >= 1.5, c: m.minCR == null || m.minCR >= 1.33, t: isFinite(m.maxTol) && m.maxTol <= 3 });
+  const gapOf = m => (m.minDscr == null ? 0 : Math.max(0, 1.25 - m.minDscr) / 1.25) + (m.avgDscr == null ? 0 : Math.max(0, 1.5 - m.avgDscr) / 1.5) + (m.minCR == null ? 0 : Math.max(0, 1.33 - m.minCR) / 1.33) + (!isFinite(m.maxTol) ? 5 : Math.max(0, m.maxTol - 3) / 3);
+  const push = () => { A.g = eff.g; A.expG = eff.expG; if (canDraw) A.drawPct = eff.drawPct; if (hasGP) A.gp = eff.gp; };
+  /* each lever: [try it, take it back] */
   const lev = [
-    () => { const l = c.loans.find(l => l.kind !== 'OD' && (+l.months || 0) < 84 && (+l.months || 0) > 0); if (l) { l.months = Math.min(84, +l.months + 12); return 1; } },
-    () => { if (eff.expG > 3) { eff.expG = Math.max(3, r2(eff.expG - 0.5)); return 1; } },
-    () => { if (hasGP && eff.gp < gpMax) { eff.gp = Math.min(gpMax, r2(eff.gp + 0.25)); return 1; } },
-    () => { if (eff.g < 15) { eff.g = r2(eff.g + 0.5); return 1; } }
-  ];
-  while (it++ < 120) {
-    const ok = met(m); if (ok.d && ok.c && ok.t) break; let moved = 0;
-    if ((!ok.c || !ok.t) && eff.drawPct > 20) { eff.drawPct = Math.max(20, eff.drawPct - 5); moved = 1; }
-    for (let j = 0; j < lev.length && !moved; j++) moved = lev[(it - 1 + j) % lev.length]() || 0;
-    if (!moved) break; set(); m = bankMetrics(c, buildYears(c));
+    canDraw ? [() => { if (eff.drawPct > 20) { eff.drawPct = Math.max(20, eff.drawPct - 5); return 1; } }, () => { eff.drawPct += 5; }] : null,
+    [() => { const l = c.loans.find(l => isNewLoan(l) && +l.months < 84); if (l) { l._was = l.months; l.months = Math.min(84, +l.months + 12); return 1; } }, () => { const l = c.loans.find(l => l._was != null); if (l) { l.months = l._was; } }],
+    [() => { if (eff.expG > Math.max(3, before.expG - 2)) { eff._e = eff.expG; eff.expG = Math.max(3, before.expG - 2, r2(eff.expG - 0.5)); return 1; } }, () => { eff.expG = eff._e; }],
+    [() => { if (hasGP && eff.gp < gpMax) { eff._p = eff.gp; eff.gp = Math.min(gpMax, r2(eff.gp + 0.25)); return 1; } }, () => { eff.gp = eff._p; }],
+    [() => { if (eff.g < Math.min(15, before.g + 3)) { eff._g = eff.g; eff.g = r2(eff.g + 0.5); return 1; } }, () => { eff.g = eff._g; }]
+  ].filter(Boolean);
+  const m0 = read(); let m = m0, it = 0; const dead = new Set();
+  while (it++ < 80 && gapOf(m) > 1e-9 && dead.size < lev.length) {
+    let done = false;
+    for (let j = 0; j < lev.length && !done; j++) { if (dead.has(j)) continue; if (!lev[j][0]()) { dead.add(j); continue; } push(); const t = read();
+      if (t.tally && t.pts <= m.pts && gapOf(t) < gapOf(m) - 0.002) { m = t; done = true; c.loans.forEach(l => { delete l._was; }); } else { lev[j][1](); c.loans.forEach(l => { delete l._was; }); push(); dead.add(j); } }
   }
+  c.loans.forEach(l => { delete l._was; }); delete eff._e; delete eff._p; delete eff._g;
   const diffs = [], d = (what, a, b, u) => { if (a !== b) diffs.push({ what, from: a + u, to: b + u }); };
-  d('Sales growth per year', before.g, eff.g, '%'); d('Expense inflation per year', before.expG, eff.expG, '%'); d('Drawings as % of profit', before.drawPct, eff.drawPct, '%'); if (hasGP) d('Gross profit margin', before.gp, eff.gp, '%');
+  d('Sales growth per year', before.g, eff.g, '%'); d('Expense inflation per year', before.expG, eff.expG, '%'); if (canDraw) d('Drawings as % of profit', before.drawPct, eff.drawPct, '%'); if (hasGP) d('Gross profit margin', before.gp, eff.gp, '%');
   c.loans.forEach((l, i) => d('Repayment period - ' + l.name, before.months[i], +l.months || 0, ' months'));
-  if (!diffs.length) { A.g = before.g; }
-  c.optLog = { diffs, before: { minDscr: m0.minDscr, minCR: m0.minCR, maxTol: m0.maxTol }, after: { minDscr: m.minDscr, minCR: m.minCR, maxTol: m.maxTol }, met: met(m) };
+  if (!diffs.length) optRestore(c, undo); /* nothing helped: every estimate is left exactly as it was */
+  /* what is still short, and what would set it right; nothing here is applied */
+  const ok = met(m), todo = [], Bn = buildYears(c), ag = Bn.Y.map((y, i) => agg(Bn, i));
+  if (!ok.t) { const k = Math.max.apply(null, ag.map(a => (a.liab - a.capital) / 3 - a.capital)); todo.push(isFinite(k) && k > 0 ? 'TOL / TNW: capital of about ₹ ' + inr(Math.ceil(k / 1000) * 1000) + ' more in the business (brought in, or profit left in it) brings it to 3.0.' : 'TOL / TNW: more capital is needed in the business.'); }
+  if (!ok.c) { const k = Math.max.apply(null, ag.map(a => 1.33 * (a.cl + a.cmNext) - a.ca)); if (k > 0) todo.push('Current ratio: long-term funds of about ₹ ' + inr(Math.ceil(k / 1000) * 1000) + ' more (capital or a longer loan in place of short-term dues) bring it to 1.33.'); }
+  if (!ok.d || !ok.a) todo.push('DSCR: a smaller loan, a longer repayment period, a moratorium or more margin from the promoter is needed; the estimates alone do not carry the instalments.');
+  c.optLog = { diffs, before: { minDscr: m0.minDscr, avgDscr: m0.avgDscr, minCR: m0.minCR, maxTol: m0.maxTol }, after: { minDscr: m.minDscr, avgDscr: m.avgDscr, minCR: m.minCR, maxTol: m.maxTol }, met: ok, todo, undo: diffs.length ? undo : null };
   return c.optLog;
 }
+function optRestore(c, u) { const A = c.assum; ['g', 'expG', 'drawPct', 'gp'].forEach(k => { if (u[k] === undefined) delete A[k]; else A[k] = u[k]; }); (u.months || []).forEach(x => { const l = c.loans.find(q => q.id === x[0]); if (l) { if (x[1] === undefined) delete l.months; else l.months = x[1]; } }); }
 function cashSeries(c, B) { // project cash flows for payback / NPV / IRR
   const p = projDefaults(c), m = meansOfFinance(c, B), from = p.bizMode === 'new' || B.Y[0].synth ? 0 : Math.min(1, B.Y.length - 1), yrs = [];
   for (let i = from; i < B.Y.length; i++) yrs.push(agg(B, i));
@@ -1257,6 +1271,664 @@ function stress(c) {
     return { n, minDscr: ds.min, avgDscr: ds.avg, np: a.np, irr: cs.irr, bep: a.bep, bepPct: a.bep != null && a.revenue ? a.bep / a.revenue * 100 : null, label: a.label };
   });
 }
+
+</script>
+<script>/* Fin Desk: report reference data (constants only).
+   NIC_TABLE rows: [keywords, section, division, code, description, nature, verify?]
+   Codes are NIC-2008 (5-digit). A 7th element 1 means: check the code and wording
+   against the official NIC-2008 list before printing it in a report.
+   nature: T trader, M manufacturing/processing, H hybrid service + sales,
+           S service/professional, A association/trust. */
+
+const NIC_TABLE = [
+  /* ---- A: Agriculture, forestry and fishing ---- */
+  ['agriculture|farming|farmer|ragi|jowar|maize|wheat|pulses|groundnut|oil seeds|cereal crop', 'A', '01', '01111', 'Growing of cereals (except rice), leguminous crops and oil seeds', 'M', 1],
+  ['paddy|rice cultivation|paddy farming', 'A', '01', '01121', 'Growing of rice', 'M', 1],
+  ['vegetable farming|vegetable growing|tomato|onion|potato', 'A', '01', '01131', 'Growing of vegetables and melons, roots and tubers', 'M', 1],
+  ['sugarcane|sugarcane farming', 'A', '01', '01140', 'Growing of sugar cane', 'M', 1],
+  ['floriculture|flower growing|flower farming', 'A', '01', '01193', 'Growing of other non-perennial crops (flowers)', 'M', 1],
+  ['mango|banana|fruit farming|orchard|horticulture', 'A', '01', '01221', 'Growing of tropical and subtropical fruits', 'M', 1],
+  ['coconut|coconut farm|coconut garden', 'A', '01', '01261', 'Growing of oleaginous fruits (coconut)', 'M', 1],
+  ['coffee estate|coffee plantation|tea estate', 'A', '01', '01272', 'Growing of beverage crops', 'M', 1],
+  ['nursery|plant nursery|plant propagation|seedlings', 'A', '01', '01300', 'Plant propagation', 'M'],
+  ['dairy|dairy farm|milk production|cow|buffalo|cattle', 'A', '01', '01412', 'Raising of cattle and buffaloes; production of raw milk', 'M', 1],
+  ['sheep|goat|sheep farm|goat farm|kuri', 'A', '01', '01441', 'Raising of sheep and goats', 'M', 1],
+  ['piggery|pig farm', 'A', '01', '01450', 'Raising of swine/pigs', 'M'],
+  ['poultry|poultry farm|broiler|chicken farm', 'A', '01', '01461', 'Raising of poultry', 'M', 1],
+  ['layer farm|egg production|eggs', 'A', '01', '01462', 'Raising of poultry (production of eggs)', 'M', 1],
+  ['hatchery|chicks', 'A', '01', '01463', 'Raising of poultry (operation of poultry hatcheries)', 'M', 1],
+  ['bee keeping|honey|apiary', 'A', '01', '01491', 'Raising of other animals (bee-keeping and production of honey)', 'M', 1],
+  ['sericulture|silk worm|cocoon|reshme', 'A', '01', '01492', 'Raising of other animals (silk worms, production of cocoons)', 'M', 1],
+  ['mixed farming|crops and animals', 'A', '01', '01500', 'Mixed farming', 'M'],
+  ['tractor hire for farming|harvester service|ploughing service|spraying service|farm services', 'A', '01', '01611', 'Support activities for crop production', 'S', 1],
+  ['cotton ginning|ginning mill', 'A', '01', '01632', 'Post-harvest crop activities (cotton ginning, cleaning and baling)', 'M', 1],
+  ['logging|timber felling|forest contractor', 'A', '02', '02200', 'Logging', 'M', 1],
+  ['fishing|fisherman|inland fishing', 'A', '03', '03120', 'Freshwater fishing', 'M', 1],
+  ['fish farming|fish pond|aquaculture', 'A', '03', '03221', 'Freshwater aquaculture', 'M', 1],
+
+  /* ---- B: Mining and quarrying ---- */
+  ['granite quarry|stone quarry|quarry', 'B', '08', '08102', 'Quarrying of stone, sand and clay (granite)', 'M', 1],
+  ['stone crusher|jelly crusher|m sand|sand|gravel|jelly|crusher', 'B', '08', '08106', 'Quarrying of stone, sand and clay (sand or gravel pits, crushing and breaking of stone)', 'M', 1],
+
+  /* ---- C: Manufacturing ---- */
+  ['meat processing|slaughter house|mutton processing', 'C', '10', '10101', 'Processing and preserving of meat', 'M', 1],
+  ['fruit juice|fruit pulp|squash|juice manufacturing', 'C', '10', '10304', 'Processing and preserving of fruit and vegetables (juices)', 'M', 1],
+  ['pickle|pickles|chutney|uppinakayi', 'C', '10', '10306', 'Processing and preserving of fruit and vegetables (pickles, chutney)', 'M', 1],
+  ['oil mill|ganuga|gana|edible oil|groundnut oil|coconut oil mill|oil expeller', 'C', '10', '10402', 'Manufacture of vegetable and animal oils and fats', 'M', 1],
+  ['milk processing|milk dairy plant|pasteurised milk|milk chilling', 'C', '10', '10501', 'Manufacture of dairy products (pasteurised milk)', 'M', 1],
+  ['ghee|butter|paneer|curd|khoa|khova', 'C', '10', '10504', 'Manufacture of dairy products (cream, butter, cheese, curd, ghee, khoya)', 'M', 1],
+  ['ice cream|kulfi|ice cream factory', 'C', '10', '10505', 'Manufacture of dairy products (ice-cream, kulfi)', 'M', 1],
+  ['flour mill|atta chakki|hittina girani|wheat flour|maida|rava|sooji', 'C', '10', '10611', 'Flour milling', 'M', 1],
+  ['rice mill|paddy mill|akki girani|rice huller', 'C', '10', '10612', 'Rice milling', 'M', 1],
+  ['dal mill|pulses mill|bele mill', 'C', '10', '10613', 'Dal (pulses) milling', 'M', 1],
+  ['ragi mill|jowar mill|millet processing|grain mill', 'C', '10', '10614', 'Grain milling other than wheat, rice and dal', 'M', 1],
+  ['poha|avalakki|puffed rice|mandakki|puri bhatti', 'C', '10', '10619', 'Other grain milling and processing n.e.c.', 'M', 1],
+  ['bread|bun|bread factory', 'C', '10', '10711', 'Manufacture of bread', 'M'],
+  ['bakery|cake|biscuit|pastry|rusk|iyengar bakery', 'C', '10', '10712', 'Manufacture of biscuits, cakes, pastries, rusks etc.', 'H'],
+  ['sugar factory|sugar mill', 'C', '10', '10721', 'Manufacture of sugar (from sugarcane)', 'M', 1],
+  ['jaggery|bella|gur|alemane', 'C', '10', '10722', 'Manufacture of sugar (gur from sugarcane)', 'M', 1],
+  ['chocolate|toffee|peppermint|candy|sugar confectionery', 'C', '10', '10734', 'Manufacture of cocoa, chocolate and sugar confectionery', 'M', 1],
+  ['noodles|vermicelli|shavige|pasta|macaroni', 'C', '10', '10740', 'Manufacture of macaroni, noodles, couscous and similar farinaceous products', 'M'],
+  ['ready to eat|ready meals|frozen food|packed meals', 'C', '10', '10750', 'Manufacture of prepared meals and dishes', 'M'],
+  ['tea processing|tea blending|tea packing', 'C', '10', '10791', 'Processing and blending of tea including manufacture of instant tea', 'M', 1],
+  ['coffee works|coffee powder|coffee curing|coffee roasting|coffee grinding', 'C', '10', '10792', 'Coffee curing, roasting, grinding and blending etc.', 'M', 1],
+  ['cashew|cashew processing|dry fruits processing|edible nuts', 'C', '10', '10793', 'Processing of edible nuts', 'M', 1],
+  ['masala|spices|chilli powder|spice grinding|sambar powder|masala powder', 'C', '10', '10795', 'Grinding and processing of spices', 'M'],
+  ['papad|happala|appalam|sandige', 'C', '10', '10796', 'Manufacture of papads, appalam and similar food products', 'M', 1],
+  ['namkeen|chips|snacks|mixture|chakli|kurkure|home made food products|condiments', 'C', '10', '10799', 'Manufacture of other food products n.e.c.', 'M', 1],
+  ['cattle feed|pashu ahara|animal feed', 'C', '10', '10801', 'Manufacture of prepared animal feeds (cattle feed)', 'M', 1],
+  ['poultry feed', 'C', '10', '10802', 'Manufacture of prepared animal feeds (poultry feed)', 'M', 1],
+  ['soda|aerated drinks|goli soda|soft drinks', 'C', '11', '11041', 'Manufacture of soft drinks; production of mineral waters and other bottled waters (aerated drinks)', 'M', 1],
+  ['packaged drinking water|mineral water plant|water bottling|water can plant|bisleri type plant', 'C', '11', '11043', 'Manufacture of soft drinks; production of mineral waters and other bottled waters (mineral water)', 'M', 1],
+  ['bidi|beedi|beedi rolling', 'C', '12', '12002', 'Manufacture of tobacco products (bidi)', 'M', 1],
+  ['silk reeling|silk twisting|filature|spinning mill|yarn', 'C', '13', '13113', 'Preparation and spinning of textile fibres', 'M', 1],
+  ['powerloom|power loom|handloom|weaving|cotton fabric', 'C', '13', '13121', 'Weaving of textiles (cotton and cotton mixture fabrics)', 'M', 1],
+  ['silk weaving|silk saree weaving|silk sarees manufacturing', 'C', '13', '13122', 'Weaving of textiles (silk and silk mixture fabrics)', 'M', 1],
+  ['dyeing|bleaching|textile printing|saree printing|saree polishing', 'C', '13', '13131', 'Finishing of textiles', 'M', 1],
+  ['bed sheets|curtains|pillow covers|made-ups|blankets', 'C', '13', '13921', 'Manufacture of made-up textile articles, except apparel', 'M', 1],
+  ['coir|rope|coir products|twine', 'C', '13', '13942', 'Manufacture of cordage, rope, twine and netting', 'M', 1],
+  ['embroidery|zari|zardosi|lace work|computer embroidery', 'C', '13', '13991', 'Manufacture of other textiles n.e.c. (embroidery work, zari work and making of laces)', 'M', 1],
+  ['garments|garment factory|readymade garment manufacturing|uniforms stitching unit|apparel', 'C', '14', '14101', 'Manufacture of all types of textile garments and clothing accessories', 'M'],
+  ['tailor|tailoring|tailoring shop|ladies tailor|gents tailor|boutique stitching|darji', 'C', '14', '14105', 'Custom tailoring', 'S'],
+  ['hosiery|knitwear|knitted garments|sweaters', 'C', '14', '14301', 'Manufacture of knitted and crocheted apparel', 'M', 1],
+  ['bags manufacturing|school bags|suitcase|leather bags|travel bags', 'C', '15', '15121', 'Manufacture of luggage, handbags and the like, saddlery and harness', 'M', 1],
+  ['footwear manufacturing|chappal making|shoe making|sandals', 'C', '15', '15201', 'Manufacture of footwear (leather footwear such as shoes, sandals, chappals)', 'M', 1],
+  ['saw mill|sawmill|timber sawing|wood cutting', 'C', '16', '16101', 'Saw milling and planing of wood', 'M'],
+  ['wooden doors|wooden windows|carpentry unit|joinery|door frames', 'C', '16', '16221', 'Manufacture of builders carpentry and joinery', 'M', 1],
+  ['corrugated box|carton box|packing box|paper board box', 'C', '17', '17022', 'Manufacture of corrugated paper and paperboard and of containers of paper and paperboard', 'M', 1],
+  ['paper plates|paper cups|areca plates|paper bags|paper napkins|tissue', 'C', '17', '17093', 'Manufacture of other articles of paper and paperboard', 'M', 1],
+  ['printing press|offset printing|printers|wedding card printing|book printing', 'C', '18', '18112', 'Printing', 'M', 1],
+  ['flex printing|screen printing|digital printing|banner printing|label printing', 'C', '18', '18119', 'Printing (n.e.c.)', 'M', 1],
+  ['book binding|binding|lamination', 'C', '18', '18122', 'Service activities related to printing', 'S', 1],
+  ['paint manufacturing|varnish|distemper|putty manufacturing', 'C', '20', '20221', 'Manufacture of paints, varnishes and similar coatings, printing ink and mastics', 'M', 1],
+  ['soap|soap making|washing soap', 'C', '20', '20231', 'Manufacture of soap and detergents, cleaning and polishing preparations, perfumes and toilet preparations (soap)', 'M', 1],
+  ['detergent|washing powder|phenyl|floor cleaner|dish wash liquid|cleaning liquids', 'C', '20', '20233', 'Manufacture of soap and detergents, cleaning and polishing preparations (detergents and cleaning preparations)', 'M', 1],
+  ['cosmetics manufacturing|hair oil|perfume|shampoo|herbal cosmetics', 'C', '20', '20237', 'Manufacture of perfumes and toilet preparations', 'M', 1],
+  ['agarbatti|incense sticks|dhoop|oodabatti', 'C', '20', '20238', 'Manufacture of agarbatti and other preparations which operate by burning', 'M', 1],
+  ['pharma manufacturing|medicine manufacturing|tablets|allopathic formulations', 'C', '21', '21002', 'Manufacture of allopathic pharmaceutical preparations', 'M'],
+  ['ayurvedic medicine manufacturing|ayurvedic products|unani medicine', 'C', '21', '21003', 'Manufacture of ayurvedic or unani pharmaceutical preparation', 'M', 1],
+  ['tyre retreading|tyre resoling|retreading', 'C', '22', '22113', 'Manufacture of rubber tyres and tubes; retreading and rebuilding of rubber tyres', 'M', 1],
+  ['rubber products|rubber moulding|rubber gaskets', 'C', '22', '22199', 'Manufacture of other rubber products', 'M', 1],
+  ['plastic bags|plastic covers|carry bags|plastic containers|pet bottles|plastic packing', 'C', '22', '22203', 'Manufacture of plastics products (packing goods of plastics)', 'M', 1],
+  ['plastic products|pvc pipes|plastic moulding|injection moulding|plastic household articles', 'C', '22', '22209', 'Manufacture of plastics products', 'M', 1],
+  ['bricks|brick kiln|brick factory|ittige|wire cut bricks', 'C', '23', '23921', 'Manufacture of clay building materials (bricks)', 'M', 1],
+  ['clay tiles|roofing tiles|mangalore tiles|henchu', 'C', '23', '23922', 'Manufacture of clay building materials (tiles)', 'M', 1],
+  ['pottery|clay pots|earthenware|kumbara|terracotta', 'C', '23', '23931', 'Manufacture of other porcelain and ceramic products', 'M', 1],
+  ['cement blocks|hollow blocks|solid blocks|paver blocks|fly ash bricks|concrete pipes|rcc rings|ready mix concrete|rmc|precast', 'C', '23', '23952', 'Manufacture of articles of concrete, cement and plaster', 'M', 1],
+  ['granite cutting|granite polishing|marble cutting|stone cutting|stone polishing|idol carving|stone carving', 'C', '23', '23960', 'Cutting, shaping and finishing of stone', 'M', 1],
+  ['foundry|casting|iron casting', 'C', '24', '24319', 'Casting of iron and steel', 'M', 1],
+  ['fabrication|welding shop|grills|gates|rolling shutters|steel windows|steel doors|structural fabrication|engineering fabrication', 'C', '25', '25111', 'Manufacture of structural metal products (doors, windows and their frames, shutters, gates and similar articles)', 'M', 1],
+  ['engineering works|lathe works|machining|cnc job work|turning|powder coating|electroplating|heat treatment', 'C', '25', '25920', 'Machining; treatment and coating of metals', 'M', 1],
+  ['hand tools|agricultural hand tools|cutlery|locks|blacksmith|kammara', 'C', '25', '25939', 'Manufacture of cutlery, hand tools and general hardware', 'M', 1],
+  ['steel utensils|aluminium utensils|vessels manufacturing|metal household articles', 'C', '25', '25994', 'Manufacture of other fabricated metal products n.e.c. (metal household articles)', 'M', 1],
+  ['control panel|electrical panels|transformer|motor manufacturing|generator manufacturing|switchgear', 'C', '27', '27104', 'Manufacture of electric motors, generators, transformers and electricity distribution and control apparatus', 'M', 1],
+  ['battery manufacturing|battery assembly|inverter battery', 'C', '27', '27202', 'Manufacture of batteries and accumulators', 'M', 1],
+  ['wires|cables|electric wire manufacturing', 'C', '27', '27320', 'Manufacture of other electronic and electric wires and cables', 'M', 1],
+  ['led lights|led bulb|lighting fixtures|tube light assembly', 'C', '27', '27400', 'Manufacture of electric lighting equipment', 'M'],
+  ['fans|mixer grinder|wet grinder|geyser|domestic appliances manufacturing', 'C', '27', '27501', 'Manufacture of domestic appliances', 'M', 1],
+  ['pump sets|motor pumps|submersible pumps|compressors', 'C', '28', '28132', 'Manufacture of other pumps, compressors, taps and valves', 'M', 1],
+  ['agricultural implements|plough|sprayer|thresher|farm machinery manufacturing', 'C', '28', '28212', 'Manufacture of agricultural and forestry machinery', 'M', 1],
+  ['body building|vehicle body|truck body|bus body|trailer', 'C', '29', '29201', 'Manufacture of bodies (coachwork) for motor vehicles; manufacture of trailers and semi-trailers', 'M', 1],
+  ['auto parts manufacturing|auto components|automobile components', 'C', '29', '29301', 'Manufacture of parts and accessories for motor vehicles', 'M', 1],
+  ['wooden furniture|furniture making|furniture works|carpenter|badagi', 'C', '31', '31001', 'Manufacture of furniture made of wood', 'M'],
+  ['steel furniture|metal furniture|almirah|steel cot|office furniture', 'C', '31', '31003', 'Manufacture of furniture (primarily of metal)', 'M', 1],
+  ['plastic furniture|plastic chairs', 'C', '31', '31004', 'Manufacture of furniture (primarily of plastic)', 'M', 1],
+  ['mattress|coir mattress|bed manufacturing|pillows', 'C', '31', '31005', 'Manufacture of furniture (mattresses)', 'M', 1],
+  ['jewellery making|goldsmith|gold ornaments|silver articles|akkasali|jewellery works', 'C', '32', '32111', 'Manufacture of jewellery of gold, silver and other precious or base metal', 'M'],
+  ['imitation jewellery|artificial jewellery|bangles making', 'C', '32', '32120', 'Manufacture of imitation jewellery and related articles', 'M', 1],
+  ['sports goods manufacturing|cricket bat', 'C', '32', '32300', 'Manufacture of sports goods', 'M'],
+  ['toys|toy making|channapatna toys|dolls', 'C', '32', '32401', 'Manufacture of games and toys', 'M', 1],
+  ['surgical items|dental lab|orthopaedic appliances|spectacle lens|medical devices', 'C', '32', '32501', 'Manufacture of medical and dental instruments and supplies', 'M', 1],
+  ['candle|camphor|broom|brush|umbrella|pens|rubber stamp|other manufacturing', 'C', '32', '32909', 'Other manufacturing n.e.c.', 'M', 1],
+  ['machinery repair|pump repair|industrial repair|tractor repair|machine servicing', 'C', '33', '33121', 'Repair of machinery', 'S', 1],
+  ['motor rewinding|rewinding|transformer repair|generator repair|electrical equipment repair', 'C', '33', '33140', 'Repair of electrical equipment', 'S'],
+  ['machinery installation|erection and commissioning|plant erection', 'C', '33', '33200', 'Installation of industrial machinery and equipment', 'S'],
+
+  /* ---- D: Electricity, gas, steam and air conditioning supply ---- */
+  ['solar power|solar plant|solar power generation|rooftop solar generation', 'D', '35', '35105', 'Electric power generation using solar energy', 'M', 1],
+  ['wind power|wind mill|biomass power|mini hydel', 'D', '35', '35106', 'Electric power generation using other non-conventional sources', 'M', 1],
+  ['ice factory|ice plant|ice blocks', 'D', '35', '35302', 'Steam and air conditioning supply (manufacture of ice)', 'M', 1],
+
+  /* ---- E: Water supply; sewerage, waste management ---- */
+  ['ro water|ro plant|water supply|water tanker|drinking water unit|shuddha neeru', 'E', '36', '36000', 'Water collection, treatment and supply', 'S'],
+  ['septic tank cleaning|sewage|drainage cleaning|sucking machine', 'E', '37', '37001', 'Sewerage', 'S', 1],
+  ['garbage collection|waste collection|solid waste', 'E', '38', '38110', 'Collection of non-hazardous waste', 'S'],
+  ['recycling|scrap processing|plastic recycling|waste paper recycling|e-waste', 'E', '38', '38301', 'Materials recovery', 'M', 1],
+
+  /* ---- F: Construction ---- */
+  ['civil contractor|building contractor|construction|builder|developer|mason|mestri|house construction', 'F', '41', '41001', 'Construction of buildings carried out on own-account basis or on a fee or contract basis', 'S'],
+  ['renovation|building repair|building maintenance|alteration work', 'F', '41', '41002', 'Activities relating to alteration, addition, repair, maintenance of buildings carried out on own-account basis or on a fee or contract basis', 'S'],
+  ['road contractor|road work|asphalting|bridge work|highway contractor|pwd contractor', 'F', '42', '42101', 'Construction and maintenance of motorways, streets, roads, other vehicular and pedestrian ways, highways, bridges, tunnels and subways', 'S', 1],
+  ['pipeline work|water line|irrigation contractor|canal work|tank work|ugd|drainage contractor', 'F', '42', '42201', 'Construction of utility projects (water mains, reservoirs, irrigation systems)', 'S', 1],
+  ['borewell|bore well|borewell drilling|rig|borewell contractor', 'F', '42', '42204', 'Construction of utility projects (includes water well drilling)', 'S', 1],
+  ['layout formation|site development|land development|other civil works', 'F', '42', '42901', 'Construction of other civil engineering projects', 'S', 1],
+  ['demolition|building demolition', 'F', '43', '43110', 'Demolition', 'S'],
+  ['jcb|earth mover|earthmoving|excavator|hitachi|tipper earth work|land levelling|excavation', 'F', '43', '43120', 'Site preparation', 'S', 1],
+  ['electrical contractor|electrician|wiring|electrical works|licensed electrical contractor', 'F', '43', '43211', 'Electrical installation', 'S', 1],
+  ['plumber|plumbing|plumbing contractor|sanitary work', 'F', '43', '43221', 'Plumbing, heat and air-conditioning installation (plumbing)', 'S', 1],
+  ['ac installation|air conditioning contractor|hvac', 'F', '43', '43222', 'Plumbing, heat and air-conditioning installation (heating and air-conditioning)', 'S', 1],
+  ['lift installation|elevator|fire fighting installation|insulation work|cctv installation', 'F', '43', '43291', 'Other construction installation', 'S', 1],
+  ['tile laying|flooring|granite laying|aluminium partition|interior carpentry|false ceiling|interior work', 'F', '43', '43302', 'Building completion and finishing (flooring, tiling and interior fitting)', 'S', 1],
+  ['painting contractor|painter|painting work|plastering|glazing', 'F', '43', '43303', 'Building completion and finishing (painting, plastering and decorating)', 'S', 1],
+  ['centering|bar bending|scaffolding|waterproofing|shuttering|steel fixing|piling', 'F', '43', '43900', 'Other specialized construction activities', 'S'],
+
+  /* ---- G: Wholesale and retail trade; repair of motor vehicles ---- */
+  ['car showroom|car dealer|vehicle dealer|commercial vehicle dealer', 'G', '45', '45101', 'Sale of motor vehicles (new vehicles)', 'T', 1],
+  ['used cars|second hand cars|car broker', 'G', '45', '45102', 'Sale of motor vehicles (used vehicles)', 'T', 1],
+  ['garage|car mechanic|car service|car wash|water service|puncture shop|denting painting|wheel alignment|auto electrician', 'G', '45', '45200', 'Maintenance and repair of motor vehicles', 'S', 1],
+  ['auto spares|automobile spares|spare parts|tyre shop|tyres|car accessories|battery shop', 'G', '45', '45300', 'Sale of motor vehicle parts and accessories', 'T'],
+  ['two wheeler showroom|bike showroom|scooter dealer|motorcycle dealer', 'G', '45', '45401', 'Sale of motorcycles, mopeds, scooters and three wheelers', 'T', 1],
+  ['two wheeler spares|bike spares|bike accessories', 'G', '45', '45402', 'Sale of motorcycle parts and accessories', 'T', 1],
+  ['two wheeler service|bike mechanic|bike garage|bike repair', 'G', '45', '45403', 'Maintenance and repair of motorcycles, mopeds, scooters and three wheelers', 'S', 1],
+  ['commission agent|dalali|apmc commission agent|mandi agent|broker in goods', 'G', '46', '46101', 'Wholesale on a fee or contract basis', 'S', 1],
+  ['grain merchant|apmc trader|wholesale grains|pulses wholesale|copra merchant|arecanut merchant|cotton merchant', 'G', '46', '46201', 'Wholesale of agricultural raw materials and live animals', 'T', 1],
+  ['fruits wholesale|vegetable wholesale|mandi vegetables', 'G', '46', '46301', 'Wholesale of food, beverages and tobacco (fruits and vegetables)', 'T', 1],
+  ['fmcg distributor|provisions wholesale|wholesale kirana|food distributor|beverage distributor|oil wholesale|sugar wholesale', 'G', '46', '46309', 'Wholesale of food, beverages and tobacco', 'T', 1],
+  ['textile wholesale|cloth wholesale|saree wholesale|garments wholesale|yarn merchant', 'G', '46', '46411', 'Wholesale of textiles, clothing and footwear', 'T', 1],
+  ['stationery wholesale|books distributor|paper merchant', 'G', '46', '46496', 'Wholesale of other household goods (stationery, books, magazines and newspapers)', 'T', 1],
+  ['medical distributor|pharma distributor|medicine wholesale|stockist|surgical distributor', 'G', '46', '46497', 'Wholesale of other household goods (pharmaceutical and medical goods)', 'T', 1],
+  ['computer distributor|computer wholesale', 'G', '46', '46511', 'Wholesale of computers, computer peripheral equipment and software', 'T', 1],
+  ['mobile distributor|electronics distributor|telecom distributor|sim distributor', 'G', '46', '46522', 'Wholesale of electronic and telecommunications equipment and parts', 'T', 1],
+  ['tractor dealer|agricultural machinery dealer|pump set dealer|power tiller dealer', 'G', '46', '46530', 'Wholesale of agricultural machinery, equipment and supplies', 'T', 1],
+  ['machinery dealer|machine tools dealer|industrial equipment dealer|bearings', 'G', '46', '46599', 'Wholesale of other machinery and equipment', 'T', 1],
+  ['fuel dealer|lubricants distributor|oil dealer|coal merchant|firewood depot', 'G', '46', '46610', 'Wholesale of solid, liquid and gaseous fuels and related products', 'T', 1],
+  ['iron and steel merchant|steel trader|metal merchant|tmt dealer', 'G', '46', '46620', 'Wholesale of metals and metal ores', 'T', 1],
+  ['cement dealer|building materials wholesale|timber merchant|tiles dealer|sanitaryware dealer|plywood dealer|hardware wholesale', 'G', '46', '46631', 'Wholesale of construction materials, hardware, plumbing and heating equipment and supplies', 'T', 1],
+  ['chemicals dealer|fertilizer wholesale|pesticides distributor|plastic granules dealer', 'G', '46', '46692', 'Wholesale of waste and scrap and other products n.e.c. (chemicals, fertilizers and agrochemical products)', 'T', 1],
+  ['scrap dealer|gujari|old paper mart|waste paper dealer|scrap merchant', 'G', '46', '46693', 'Wholesale of waste and scrap and other products n.e.c.', 'T', 1],
+  ['general wholesale|wholesale trader|general merchant wholesale|trading', 'G', '46', '46909', 'Non-specialized wholesale trade', 'T', 1],
+  ['kirana|grocery|provision store|general store|supermarket|departmental store|angadi|mart|mini mart', 'G', '47', '47110', 'Retail sale in non-specialized stores with food, beverages or tobacco predominating', 'T'],
+  ['general merchants|variety store|bazaar|non food general store', 'G', '47', '47190', 'Other retail sale in non-specialized stores', 'T'],
+  ['rice shop|rice traders retail|dal shop|flour shop|tea powder shop|coffee powder sales|spices shop', 'G', '47', '47211', 'Retail sale of cereals and pulses, tea, coffee, spices and flour', 'T'],
+  ['vegetable shop|fruit shop|fruits and vegetables|tarakari', 'G', '47', '47212', 'Retail sale of fresh or preserved fruit and vegetables', 'T'],
+  ['chicken shop|mutton shop|meat stall|chicken centre|meat shop', 'G', '47', '47213', 'Retail sale of meat and meat products', 'T'],
+  ['fish shop|fish stall|sea food', 'G', '47', '47214', 'Retail sale of fish, other seafood and products thereof', 'T'],
+  ['milk booth|milk parlour|dairy products shop|egg shop|bakery items sales|nandini parlour', 'G', '47', '47215', 'Retail sale of bakery products, dairy products and eggs', 'T'],
+  ['sweet shop|sweet stall|mithai|sweets and savouries|condiments shop|dry fruits shop', 'G', '47', '47219', 'Retail sale of other food products n.e.c.', 'H', 1],
+  ['wine shop|liquor shop|wines|mrp outlet', 'G', '47', '47221', 'Retail sale of beverages in specialized stores', 'T', 1],
+  ['pan shop|pan beeda|cigarette shop|petty shop|tobacco shop', 'G', '47', '47230', 'Retail sale of tobacco products in specialized stores', 'T'],
+  ['petrol bunk|petrol pump|fuel station|diesel bunk|cng station', 'G', '47', '47300', 'Retail sale of automotive fuel in specialized stores', 'T'],
+  ['computer shop|computer sales|laptop shop|computer sales and service', 'G', '47', '47411', 'Retail sale of computers, peripheral units, software and telecommunications equipment (computers)', 'T', 1],
+  ['mobile shop|mobile sales|cell phone shop|mobile accessories|recharge shop|sim cards', 'G', '47', '47413', 'Retail sale of computers, peripheral units, software and telecommunications equipment (telecommunication equipment)', 'T', 1],
+  ['electronics shop|tv showroom|audio video shop|home theatre', 'G', '47', '47420', 'Retail sale of audio and video equipment in specialized stores', 'T'],
+  ['cloth shop|textile shop|saree shop|cloth centre|jawali|dress materials|silk sarees shop', 'G', '47', '47510', 'Retail sale of textiles in specialized stores', 'T'],
+  ['hardware|hardware shop|sanitary shop|building materials|cement shop|steel shop|plywood shop|pipes and fittings', 'G', '47', '47521', 'Retail sale of hardware, paints and glass in specialized stores', 'T', 1],
+  ['paints|paint shop|paints and hardware', 'G', '47', '47522', 'Retail sale of hardware, paints and glass in specialized stores (paints)', 'T', 1],
+  ['glass shop|glass and plywood|glass house', 'G', '47', '47523', 'Retail sale of hardware, paints and glass in specialized stores (glass)', 'T', 1],
+  ['carpet shop|floor mats|wall paper|curtain shop|furnishing', 'G', '47', '47530', 'Retail sale of carpets, rugs, wall and floor coverings in specialized stores', 'T'],
+  ['furniture shop|furniture showroom|furniture mart', 'G', '47', '47591', 'Retail sale of household furniture', 'T', 1],
+  ['vessels shop|steel patre angadi|utensils shop|crockery|glassware|plastic items shop|home needs', 'G', '47', '47592', 'Retail sale of household utensils, cutlery, crockery, glassware and other household articles', 'T', 1],
+  ['electrical shop|electricals|home appliances|fridge showroom|lights shop|fan shop|electrical and hardware', 'G', '47', '47593', 'Retail sale of electrical household appliances and lighting equipment', 'T', 1],
+  ['stationery shop|stationery|office supplies|school needs', 'G', '47', '47611', 'Retail sale of books, newspapers and stationery in specialized stores (stationery)', 'T', 1],
+  ['book shop|book stall|book house|newspaper agent|news agency|magazines', 'G', '47', '47612', 'Retail sale of books, newspapers and stationery in specialized stores (books and newspapers)', 'T', 1],
+  ['sports shop|sports goods|cycle shop|bicycle shop|fitness equipment shop', 'G', '47', '47630', 'Retail sale of sporting equipment in specialized stores', 'T'],
+  ['toy shop|toys and games|kids toys', 'G', '47', '47640', 'Retail sale of games and toys in specialized stores', 'T'],
+  ['readymade garments|garment shop|dress shop|mens wear|ladies wear|kids wear|boutique|hosiery shop|clothing store', 'G', '47', '47711', 'Retail sale of readymade garments, hosiery goods, other articles of clothing and clothing accessories', 'T'],
+  ['bag shop|leather goods shop|luggage shop|belts and wallets', 'G', '47', '47712', 'Retail sale of clothing, footwear and leather articles in specialized stores (leather goods)', 'T', 1],
+  ['footwear shop|chappal shop|shoe shop|shoe mart|footwear', 'G', '47', '47713', 'Retail sale of clothing, footwear and leather articles in specialized stores (footwear)', 'T', 1],
+  ['medical shop|medical store|medicals|pharmacy|chemist|druggist|generic medicine shop|surgicals', 'G', '47', '47721', 'Retail sale of pharmaceuticals, medical and orthopaedic goods and toilet articles', 'T'],
+  ['fancy store|fancy shop|cosmetics shop|bangle store|ladies corner|beauty products shop', 'G', '47', '47722', 'Retail sale of pharmaceutical and medical goods, cosmetic and toilet articles in specialized stores (cosmetics)', 'T', 1],
+  ['optical shop|opticals|spectacles|camera shop', 'G', '47', '47731', 'Other retail sale of new goods in specialized stores (photographic, optical and precision equipment)', 'T', 1],
+  ['watch shop|watches and clocks|watch showroom', 'G', '47', '47732', 'Other retail sale of new goods in specialized stores (watches and clocks)', 'T', 1],
+  ['jewellery shop|jewellers|gold shop|silver shop|bullion|imitation jewellery shop', 'G', '47', '47733', 'Retail sale of jewellery and imitation jewellery', 'T', 1],
+  ['fertilizer shop|seeds shop|pesticides shop|agri inputs|krishi kendra|agro agencies|florist|flower shop|pet shop', 'G', '47', '47734', 'Other retail sale of new goods in specialized stores (flowers, plants, seeds, fertilizers, pet animals and pet food)', 'T', 1],
+  ['gas agency|lpg distributor|lpg dealer|cooking gas|firewood shop', 'G', '47', '47736', 'Other retail sale of new goods in specialized stores (household fuel oil, bottled gas, coal and fuel wood)', 'T', 1],
+  ['gift shop|gift centre|novelties|pooja items|pooja store|handicrafts shop|photo frames', 'G', '47', '47739', 'Other retail sale of new goods in specialized stores n.e.c.', 'T', 1],
+  ['second hand goods|used goods|old furniture sales|used books', 'G', '47', '47740', 'Retail sale of second-hand goods', 'T'],
+  ['vegetable vendor|fruit vendor|push cart food|santhe food stall|street food vendor sales', 'G', '47', '47810', 'Retail sale via stalls and markets of food, beverages and tobacco products', 'T'],
+  ['street cloth vendor|footpath garments|santhe cloth', 'G', '47', '47820', 'Retail sale via stalls and markets of textiles, clothing and footwear', 'T'],
+  ['street vendor|hawker|footpath vendor|santhe|weekly market stall', 'G', '47', '47890', 'Retail sale via stalls and markets of other goods', 'T'],
+  ['online seller|e-commerce seller|online store|internet sales', 'G', '47', '47912', 'Retail sale via mail order houses or via Internet', 'T', 1],
+  ['door to door sales|direct selling|vending', 'G', '47', '47990', 'Other retail sale not in stores, stalls or markets', 'T'],
+
+  /* ---- H: Transportation and storage ---- */
+  ['city bus|town bus|local bus service', 'H', '49', '49211', 'Urban or suburban passenger land transport', 'S', 1],
+  ['bus operator|travels|tourist bus|private bus|bus service|tempo traveller|mini bus', 'H', '49', '49221', 'Other passenger land transport (long-distance bus services)', 'S', 1],
+  ['taxi|cab|car rental with driver|tours and travels cab|ola uber driver|cab operator', 'H', '49', '49224', 'Taxi operation', 'S'],
+  ['auto rickshaw|auto driver|auto|school van|maxi cab', 'H', '49', '49226', 'Other passenger land transport (auto rickshaws and other vehicles)', 'S', 1],
+  ['transport|lorry|goods transport|truck owner|tipper|tempo|goods carrier|lorry owner|packers and movers|tanker transport|goods auto', 'H', '49', '49231', 'Motorised road freight transport', 'S'],
+  ['cold storage|cold room', 'H', '52', '52101', 'Warehousing of refrigerated (cold storage)', 'S'],
+  ['warehouse|godown|storage|warehousing', 'H', '52', '52102', 'Warehousing non-refrigerated', 'S'],
+  ['parking|parking stand|toll collection|weigh bridge|vehicle towing', 'H', '52', '52219', 'Service activities incidental to land transportation', 'S', 1],
+  ['loading unloading|hamali|cargo handling', 'H', '52', '52241', 'Cargo handling', 'S', 1],
+  ['transport agent|booking agent|logistics|clearing and forwarding|freight forwarder|transport commission agent', 'H', '52', '52291', 'Other transportation support activities', 'S', 1],
+  ['courier|courier franchise|parcel service|delivery service', 'H', '53', '53200', 'Courier activities', 'S'],
+
+  /* ---- I: Accommodation and food service ---- */
+  ['lodge|hotel and lodge|lodging|boarding and lodging|resort|motel|residency', 'I', '55', '55101', 'Hotels and motels, inns, resorts providing short term lodging facilities', 'S'],
+  ['home stay|homestay|guest house|holiday home|service apartment|dormitory', 'I', '55', '55102', 'Short term accommodation activities (guest houses, holiday homes and similar)', 'S', 1],
+  ['pg|paying guest|hostel|ladies pg|mens pg|working women hostel|student hostel', 'I', '55', '55901', 'Other accommodation', 'S', 1],
+  ['hotel|restaurant|darshini|mess|khanavali|dhaba|tiffin room|udupi hotel|military hotel|family restaurant|biryani hotel', 'I', '56', '56101', 'Restaurants without bars', 'H'],
+  ['fast food|chats|chat centre|gobi stall|tiffin centre|food stall|food truck|snack stall|juice and chats|ice cream parlour|cafe', 'I', '56', '56102', 'Cafeterias, fast-food restaurants and other food preparation in market stalls', 'H', 1],
+  ['catering|caterers|adige contractor|cooking contractor|marriage catering', 'I', '56', '56210', 'Event catering', 'H'],
+  ['canteen|canteen contractor|industrial canteen|college canteen|hospital canteen', 'I', '56', '56292', 'Other food service activities', 'H', 1],
+  ['bar and restaurant|bar|pub|permit room', 'I', '56', '56301', 'Bars and restaurants with bars', 'H'],
+  ['tea stall|tea shop|coffee shop|coffee bar|tea point', 'I', '56', '56302', 'Tea/coffee shops', 'H'],
+  ['juice centre|juice shop|fruit juice bar|sugarcane juice|cool drinks stall', 'I', '56', '56303', 'Fruit juice bars', 'H', 1],
+
+  /* ---- J: Information and communication ---- */
+  ['book publisher|publications|prakashana', 'J', '58', '58111', 'Book publishing', 'S', 1],
+  ['newspaper|local newspaper|weekly paper|magazine publisher|patrike', 'J', '58', '58131', 'Publishing of newspapers, journals and periodicals', 'S', 1],
+  ['video production|film production|short films|ad films|youtube channel|video editing', 'J', '59', '59111', 'Motion picture, video and television programme production activities', 'S', 1],
+  ['cinema theatre|talkies|movie hall|multiplex', 'J', '59', '59141', 'Motion picture projection activities', 'S', 1],
+  ['recording studio|audio studio|dubbing|music production', 'J', '59', '59201', 'Sound recording and music publishing activities', 'S', 1],
+  ['local tv channel|news channel|tv channel', 'J', '60', '60200', 'Television programming and broadcasting activities', 'S', 1],
+  ['cable operator|cable tv|cable network', 'J', '61', '61103', 'Wired telecommunications activities (cable operators)', 'S', 1],
+  ['broadband|internet service provider|isp|fibre internet', 'J', '61', '61104', 'Wired telecommunications activities (internet access)', 'S', 1],
+  ['cyber cafe|internet centre|browsing centre|internet cafe', 'J', '61', '61900', 'Other telecommunications activities', 'S', 1],
+  ['software|software development|software company|app development|programmer|it services', 'J', '62', '62011', 'Writing, modifying, testing of computer program to meet the needs of a particular client excluding web-page designing', 'S'],
+  ['web design|website design|web developer|web designing', 'J', '62', '62012', 'Web-page designing', 'S'],
+  ['software support|software amc|software maintenance|tally support|erp support', 'J', '62', '62013', 'Providing software support and maintenance to the clients', 'S'],
+  ['it consultant|computer consultancy|network management|system administration', 'J', '62', '62020', 'Computer consultancy and computer facilities management activities', 'S'],
+  ['data entry|data processing|bpo back office|web hosting|medical transcription', 'J', '63', '63111', 'Data processing, hosting and related activities', 'S', 1],
+  ['web portal|online portal|news portal', 'J', '63', '63121', 'Web portals', 'S', 1],
+
+  /* ---- K: Financial and insurance activities ---- */
+  ['credit co-operative society|souharda|pattina sahakara sangha|co-operative credit|vividoddesha', 'K', '64', '64191', 'Other monetary intermediation', 'A', 1],
+  ['finance|money lender|pawn broker|girvi|gold loan|hire purchase finance|micro finance', 'K', '64', '64920', 'Other credit granting', 'S', 1],
+  ['chit fund|chits|chit business', 'K', '64', '64990', 'Other financial service activities, except insurance and pension funding activities, n.e.c.', 'S', 1],
+  ['share broker|sub broker|stock broker|commodity broker', 'K', '66', '66120', 'Security and commodity contracts brokerage', 'S'],
+  ['loan agent|dsa|business correspondent|money transfer|financial consultant|loan consultant', 'K', '66', '66190', 'Other activities auxiliary to financial service activities', 'S'],
+  ['insurance agent|lic agent|insurance advisor|general insurance agent|insurance broker', 'K', '66', '66220', 'Activities of insurance agents and brokers', 'S'],
+
+  /* ---- L: Real estate activities ---- */
+  ['rental income|letting of property|commercial complex|shop rent|building owner|house rent|kalyana mantapa|marriage hall|choultry|convention hall|function hall|sale of own sites', 'L', '68', '68100', 'Real estate activities with own or leased property', 'S'],
+  ['real estate agent|property broker|real estate broker|property consultant|rental agent|property management', 'L', '68', '68200', 'Real estate activities on a fee or contract basis', 'S'],
+
+  /* ---- M: Professional, scientific and technical activities ---- */
+  ['advocate|lawyer|notary|legal consultant|document writer|deed writer|vakil', 'M', '69', '69100', 'Legal activities', 'S'],
+  ['ca|chartered accountant|accountant|auditor|book keeping|accounts writer|accounting services|cost accountant', 'M', '69', '69201', 'Accounting, bookkeeping and auditing activities', 'S'],
+  ['tax practitioner|tax consultant|gst practitioner|gst consultant|income tax practitioner|stp|tax advocate office', 'M', '69', '69202', 'Tax consultancy', 'S'],
+  ['management consultant|business consultant|project consultant|hr consultant|company secretary', 'M', '70', '70200', 'Management consultancy activities', 'S'],
+  ['architect|civil engineer|structural engineer|engineer|surveyor|land surveyor|town planner|consulting engineer|plan approval', 'M', '71', '71100', 'Architectural and engineering activities and related technical consultancy', 'S'],
+  ['testing lab|soil testing|material testing|water testing|emission testing|calibration', 'M', '71', '71200', 'Technical testing and analysis', 'S'],
+  ['advertising|ad agency|hoardings|digital marketing|signage advertising|publicity', 'M', '73', '73100', 'Advertising', 'S'],
+  ['market research|survey agency|opinion poll', 'M', '73', '73200', 'Market research and public opinion polling', 'S'],
+  ['fashion designer|fashion designing', 'M', '74', '74101', 'Specialized design activities (fashion design)', 'S', 1],
+  ['graphic designer|graphic design|logo design|designer', 'M', '74', '74102', 'Specialized design activities', 'S', 1],
+  ['interior designer|interior decorator|interiors', 'M', '74', '74103', 'Specialized design activities (interior decorators)', 'S', 1],
+  ['photographer|photo studio|studio|videography|wedding photography|digital studio|photo lab', 'M', '74', '74201', 'Photographic activities', 'S', 1],
+  ['valuer|consultant|freelancer|translator|agricultural consultant|vastu consultant|other professional', 'M', '74', '74909', 'Other professional, scientific and technical activities n.e.c.', 'S', 1],
+  ['veterinary|vet clinic|veterinary doctor|pet clinic|pashu vaidya', 'M', '75', '75000', 'Veterinary activities', 'S'],
+
+  /* ---- N: Administrative and support service activities ---- */
+  ['self drive car rental|vehicle leasing|car leasing|bike rental', 'N', '77', '77100', 'Renting and leasing of motor vehicles', 'S'],
+  ['tent house|shamiana|pendal|decorators|furniture hire|vessels hire|sound system hire|costume rental|flower decoration hire', 'N', '77', '77291', 'Renting and leasing of other personal and household goods', 'S', 1],
+  ['tractor hire|agricultural equipment hire|harvester rental', 'N', '77', '77301', 'Renting and leasing of other machinery, equipment and tangible goods n.e.c. (agricultural machinery)', 'S', 1],
+  ['construction equipment hire|centering sheets hire|concrete mixer hire|crane hire|generator hire|scaffolding hire|machinery rental', 'N', '77', '77302', 'Renting and leasing of other machinery, equipment and tangible goods n.e.c. (construction and civil engineering machinery)', 'S', 1],
+  ['placement agency|job consultancy|recruitment|employment agency', 'N', '78', '78100', 'Activities of employment placement agencies', 'S'],
+  ['manpower supply|labour contractor|labour supply|contract labour|outsourcing staff', 'N', '78', '78200', 'Temporary employment agency activities', 'S'],
+  ['travel agent|ticket booking|air ticketing|train ticket booking|bus ticket booking|travel agency', 'N', '79', '79110', 'Travel agency activities', 'S'],
+  ['tour operator|tour packages|yatra|pilgrimage tours|tours organiser', 'N', '79', '79120', 'Tour operator activities', 'S'],
+  ['security agency|security services|security guards|watchman service', 'N', '80', '80100', 'Private security activities', 'S'],
+  ['facility management|building maintenance services|apartment maintenance contractor', 'N', '81', '81100', 'Combined facilities support activities', 'S'],
+  ['housekeeping|cleaning services|office cleaning|house cleaning', 'N', '81', '81210', 'General cleaning of buildings', 'S'],
+  ['pest control|tank cleaning|sump cleaning|sanitization|fumigation', 'N', '81', '81290', 'Other building and industrial cleaning activities', 'S', 1],
+  ['gardening|landscaping|garden maintenance|lawn', 'N', '81', '81300', 'Landscape care and maintenance service activities', 'S'],
+  ['office support|virtual office|back office support', 'N', '82', '82110', 'Combined office administrative service activities', 'S'],
+  ['xerox|photocopy|xerox shop|zerox|duplicating|blue print|plan printing', 'N', '82', '82191', 'Photocopying, document preparation and other specialized office support activities (photocopying)', 'S', 1],
+  ['dtp|typing|job typing|document preparation|data typing|online application centre|resume typing', 'N', '82', '82192', 'Photocopying, document preparation and other specialized office support activities (document preparation, typing and desktop publishing)', 'S', 1],
+  ['call centre|bpo|telecalling|customer care outsourcing', 'N', '82', '82200', 'Activities of call centres', 'S'],
+  ['event management|event organiser|exhibition organiser|wedding planner|stage decoration events', 'N', '82', '82300', 'Organization of conventions and trade shows', 'S', 1],
+  ['recovery agent|collection agent|credit bureau', 'N', '82', '82910', 'Activities of collection agencies and credit bureaus', 'S'],
+  ['packing services|packaging|labelling job work|bottling job work', 'N', '82', '82920', 'Packaging activities', 'S'],
+  ['csc|seva kendra|common service centre|bill payment centre|grama one|karnataka one franchise|business support', 'N', '82', '82990', 'Other business support service activities n.e.c.', 'S', 1],
+
+  /* ---- O: Public administration and defence ---- */
+  ['gram panchayat|panchayat|municipality|town panchayat|local body|city corporation', 'O', '84', '84113', 'General public administration activities (local bodies)', 'A', 1],
+
+  /* ---- P: Education ---- */
+  ['play school|nursery school|montessori|pre school|kindergarten|primary school', 'P', '85', '85101', 'Primary education', 'S', 1],
+  ['school|high school|pu college|secondary school|public school|residential school', 'P', '85', '85211', 'General secondary education', 'S', 1],
+  ['iti|polytechnic|vocational training institute|para medical college|nursing school', 'P', '85', '85221', 'Technical and vocational secondary education', 'S', 1],
+  ['degree college|college|engineering college|b.ed college|higher education', 'P', '85', '85301', 'Higher education', 'S', 1],
+  ['sports coaching|cricket academy|yoga class|karate class|swimming coaching|yoga centre', 'P', '85', '85410', 'Sports and recreation education', 'S'],
+  ['music class|dance class|bharatanatyam|art class|drawing class|sangeetha shale', 'P', '85', '85420', 'Cultural education', 'S'],
+  ['coaching|tuition|tutorial|coaching centre|tuition centre|coaching classes|home tuition', 'P', '85', '85491', 'Academic tutoring services', 'S'],
+  ['computer training|computer centre|spoken english|driving school|tailoring class|skill training|typing institute|beautician course', 'P', '85', '85499', 'Other education n.e.c.', 'S', 1],
+  ['education consultancy|admission consultancy|overseas education consultant|student counselling', 'P', '85', '85500', 'Educational support services', 'S'],
+
+  /* ---- Q: Human health and social work ---- */
+  ['hospital|nursing home|maternity home|multi speciality hospital|eye hospital', 'Q', '86', '86100', 'Hospital activities', 'S'],
+  ['doctor|clinic|medical practitioner|physician|consulting doctor|poly clinic|skin clinic|child clinic', 'Q', '86', '86201', 'Medical practice activities', 'S'],
+  ['dentist|dental clinic|dental care', 'Q', '86', '86202', 'Dental practice activities', 'S'],
+  ['ayurveda|ayurvedic clinic|ayurvedic doctor|panchakarma', 'Q', '86', '86901', 'Activities of Ayurveda practitioners', 'S'],
+  ['homeopathy|homeopathic clinic|homoeopath', 'Q', '86', '86903', 'Activities of homeopaths', 'S'],
+  ['physiotherapy|physiotherapist|nursing services|home nursing|acupuncture|naturopathy', 'Q', '86', '86904', 'Activities of nurses, masseures, physiotherapists or other para-medical practitioners', 'S', 1],
+  ['diagnostic lab|laboratory|clinical lab|pathology lab|scan centre|x-ray|blood test centre|diagnostic centre', 'Q', '86', '86905', 'Activities of independent diagnostic/pathological laboratories', 'S'],
+  ['blood bank', 'Q', '86', '86906', 'Activities of independent blood banks', 'S', 1],
+  ['ambulance|ambulance service|other health services', 'Q', '86', '86909', 'Other human health activities n.e.c.', 'S', 1],
+  ['old age home|vriddhashrama|home for disabled', 'Q', '87', '87300', 'Residential care activities for the elderly and disabled', 'A'],
+  ['day care|creche|child care centre|baby sitting|anganwadi', 'Q', '88', '88900', 'Other social work activities without accommodation n.e.c.', 'S'],
+
+  /* ---- R: Arts, entertainment and recreation ---- */
+  ['orchestra|artist|drama troupe|singer|musician|band set|writer|painter artist|dj', 'R', '90', '90001', 'Creative, arts and entertainment activities', 'S', 1],
+  ['library|reading room|granthalaya', 'R', '91', '91010', 'Library and archives activities', 'A', 1],
+  ['gym|fitness centre|swimming pool|sports turf|badminton court|stadium|indoor stadium', 'R', '93', '93110', 'Operation of sports facilities', 'S', 1],
+  ['sports club|cricket club|recreation sports association', 'R', '93', '93120', 'Activities of sports clubs', 'A'],
+  ['amusement park|water park|theme park', 'R', '93', '93210', 'Activities of amusement parks and theme parks', 'S'],
+  ['games zone|gaming centre|snooker|children play zone|recreation club|boating', 'R', '93', '93290', 'Other amusement and recreation activities n.e.c.', 'S'],
+
+  /* ---- S: Other service activities ---- */
+  ['trade association|merchants association|chamber of commerce|industries association|traders sangha', 'S', '94', '94110', 'Activities of business and employers membership organizations', 'A'],
+  ['professional association|doctors association|advocates association|engineers association', 'S', '94', '94120', 'Activities of professional membership organizations', 'A'],
+  ['trade union|workers union|labour union|employees union', 'S', '94', '94200', 'Activities of trade unions', 'A'],
+  ['temple|temple trust|church|mosque|math|mutt|religious trust|devasthana|masjid committee', 'S', '94', '94910', 'Activities of religious organizations', 'A'],
+  ['apartment owners association|residents welfare association|rwa|flat owners association|club|charitable trust|sangha|yuvaka mandali|mahila mandali|self help group|welfare society|ngo', 'S', '94', '94990', 'Activities of other membership organizations n.e.c.', 'A'],
+  ['computer repair|laptop service|printer repair|cartridge refilling|computer service centre', 'S', '95', '95110', 'Repair of computers and peripheral equipment', 'S'],
+  ['mobile repair|mobile service|cell phone repair', 'S', '95', '95120', 'Repair of communication equipment', 'S'],
+  ['tv repair|electronics repair|radio repair|home theatre repair', 'S', '95', '95210', 'Repair of consumer electronics', 'S'],
+  ['fridge repair|ac repair|washing machine repair|mixer repair|home appliance service|stove repair', 'S', '95', '95220', 'Repair of household appliances and home and garden equipment', 'S'],
+  ['cobbler|shoe repair|bag repair|chappal repair', 'S', '95', '95230', 'Repair of footwear and leather goods', 'S'],
+  ['furniture repair|upholstery|sofa repair|furniture polishing', 'S', '95', '95240', 'Repair of furniture and home furnishings', 'S'],
+  ['watch repair|cycle repair|key making|clothes alteration|jewellery repair|spectacle repair', 'S', '95', '95291', 'Repair of other personal and household goods', 'S', 1],
+  ['laundry|dry cleaner|dry cleaning|ironing shop|dhobi|istri angadi', 'S', '96', '96010', 'Washing and (dry-) cleaning of textile and fur products', 'S'],
+  ['beauty parlour|salon|saloon|barber shop|hair cutting|spa|mehndi|bridal makeup|hair dresser|gents parlour|ladies parlour', 'S', '96', '96020', 'Hairdressing and other beauty treatment', 'S'],
+  ['funeral services|hearse van|cremation services', 'S', '96', '96030', 'Funeral and related activities', 'S'],
+  ['astrologer|jyotishya|marriage bureau|purohit|tattoo|massage centre|other personal services', 'S', '96', '96099', 'Other personal service activities n.e.c.', 'S', 1],
+
+  /* ---- T: Activities of households as employers ---- */
+  ['domestic help|house maid|cook at home|household driver|domestic worker', 'T', '97', '97000', 'Activities of households as employers of domestic personnel', 'S'],
+
+  /* ---- U: Extraterritorial organizations ---- */
+  ['international organisation|embassy|consulate|foreign mission', 'U', '99', '99000', 'Activities of extraterritorial organizations and bodies', 'A']
+];
+
+/* Karnataka districts. es = electricity supply company. zone is filled by the user. */
+const KA_DISTRICTS = [
+  { n: 'Bagalkote', alt: 'bagalkot', es: 'HESCOM', nb: ['Vijayapura', 'Belagavi', 'Gadag'], zone: '' },
+  { n: 'Ballari', alt: 'bellary', es: 'GESCOM', nb: ['Vijayanagara', 'Koppal', 'Raichur'], zone: '' },
+  { n: 'Belagavi', alt: 'belgaum|belagaum', es: 'HESCOM', nb: ['Bagalkote', 'Dharwad', 'Uttara Kannada'], zone: '' },
+  { n: 'Bengaluru Rural', alt: 'bangalore rural|bengaluru grameena|bengaluru north', es: 'BESCOM', nb: ['Bengaluru Urban', 'Chikkaballapura', 'Tumakuru'], zone: '' },
+  { n: 'Bengaluru Urban', alt: 'bangalore urban|bangalore|bengaluru', es: 'BESCOM', nb: ['Bengaluru Rural', 'Bengaluru South'], zone: '' },
+  { n: 'Bidar', alt: 'bidare', es: 'GESCOM', nb: ['Kalaburagi'], zone: '' },
+  { n: 'Chamarajanagara', alt: 'chamarajanagar|chamrajnagar', es: 'CESC', nb: ['Mysuru', 'Mandya'], zone: '' },
+  { n: 'Chikkaballapura', alt: 'chikballapur|chikkaballapur', es: 'BESCOM', nb: ['Kolar', 'Bengaluru Rural', 'Tumakuru'], zone: '' },
+  { n: 'Chikkamagaluru', alt: 'chikmagalur|chickmagalur|chikkamagalur', es: 'MESCOM', nb: ['Hassan', 'Shivamogga', 'Udupi'], zone: '' },
+  { n: 'Chitradurga', alt: 'chitaldurg|durga', es: 'BESCOM', nb: ['Davanagere', 'Tumakuru', 'Chikkamagaluru'], zone: '' },
+  { n: 'Dakshina Kannada', alt: 'south canara|south kanara|mangalore|mangaluru|dk', es: 'MESCOM', nb: ['Udupi', 'Kodagu', 'Hassan'], zone: '' },
+  { n: 'Davanagere', alt: 'davangere', es: 'BESCOM', nb: ['Chitradurga', 'Shivamogga', 'Haveri'], zone: '' },
+  { n: 'Dharwad', alt: 'dharwar|hubli|hubballi', es: 'HESCOM', nb: ['Belagavi', 'Haveri', 'Gadag'], zone: '' },
+  { n: 'Gadag', alt: 'gadag-betageri', es: 'HESCOM', nb: ['Dharwad', 'Haveri', 'Koppal'], zone: '' },
+  { n: 'Hassan', alt: 'hasan|hassana', es: 'CESC', nb: ['Chikkamagaluru', 'Mandya', 'Mysuru'], zone: '' },
+  { n: 'Haveri', alt: 'haveri', es: 'HESCOM', nb: ['Dharwad', 'Davanagere', 'Gadag'], zone: '' },
+  { n: 'Kalaburagi', alt: 'gulbarga|kalburgi', es: 'GESCOM', nb: ['Bidar', 'Yadgir', 'Vijayapura'], zone: '' },
+  { n: 'Kodagu', alt: 'coorg|madikeri', es: 'CESC', nb: ['Mysuru', 'Hassan', 'Dakshina Kannada'], zone: '' },
+  { n: 'Kolar', alt: 'kolara', es: 'BESCOM', nb: ['Chikkaballapura', 'Bengaluru Rural'], zone: '' },
+  { n: 'Koppal', alt: 'koppala', es: 'GESCOM', nb: ['Raichur', 'Gadag', 'Vijayanagara'], zone: '' },
+  { n: 'Mandya', alt: 'mandia', es: 'CESC', nb: ['Mysuru', 'Hassan', 'Tumakuru'], zone: '' },
+  { n: 'Mysuru', alt: 'mysore', es: 'CESC', nb: ['Mandya', 'Chamarajanagara', 'Kodagu'], zone: '' },
+  { n: 'Raichur', alt: 'raichuru|rayachuru', es: 'GESCOM', nb: ['Koppal', 'Yadgir', 'Ballari'], zone: '' },
+  { n: 'Bengaluru South', alt: 'ramanagara|ramanagar|ramanagaram|ramnagar', es: 'BESCOM', nb: ['Bengaluru Urban', 'Mandya', 'Tumakuru'], zone: '' },
+  { n: 'Shivamogga', alt: 'shimoga', es: 'MESCOM', nb: ['Chikkamagaluru', 'Davanagere', 'Uttara Kannada'], zone: '' },
+  { n: 'Tumakuru', alt: 'tumkur', es: 'BESCOM', nb: ['Bengaluru Rural', 'Chitradurga', 'Hassan'], zone: '' },
+  { n: 'Udupi', alt: 'udipi', es: 'MESCOM', nb: ['Dakshina Kannada', 'Shivamogga', 'Uttara Kannada'], zone: '' },
+  { n: 'Uttara Kannada', alt: 'north canara|north kanara|karwar|uk', es: 'HESCOM', nb: ['Udupi', 'Shivamogga', 'Belagavi'], zone: '' },
+  { n: 'Vijayapura', alt: 'bijapur', es: 'HESCOM', nb: ['Bagalkote', 'Kalaburagi', 'Yadgir'], zone: '' },
+  { n: 'Yadgir', alt: 'yadagiri|yadgiri', es: 'GESCOM', nb: ['Kalaburagi', 'Raichur', 'Vijayapura'], zone: '' },
+  { n: 'Vijayanagara', alt: 'vijayanagar|hosapete|hospet', es: 'GESCOM', nb: ['Ballari', 'Koppal', 'Davanagere'], zone: '' }
+];
+
+/* Scheme wording. No figures are stored here; the user fills every item listed in verify. */
+const SCHEME_TEXT = {
+  general: {
+    n: 'General bank finance (term loan / working capital)',
+    purpose: 'Bank finance for starting, running or expanding the business, assessed on the project cost, the promoter contribution and the repayment capacity shown in this report.',
+    docs: [
+      'Loan application in the bank format with photographs',
+      'Identity and address proof of the proprietor / partners / office bearers (PAN, Aadhaar)',
+      'Udyam registration certificate',
+      'GST registration and returns, where applicable',
+      'Trade licence / shops and establishments registration, where applicable',
+      'Proof of business premises: ownership document, rent or lease agreement',
+      'Bank statements of the business and the promoters',
+      'Income tax returns with computation of income, where filed',
+      'Financial statements of earlier years for an existing business',
+      'Provisional and projected financial statements with this project report',
+      'Quotations / proforma invoices for machinery, equipment and interiors',
+      'Building plan and estimate, where construction is part of the project',
+      'Partnership deed / trust deed / bye-laws and resolution, where applicable',
+      'Details of existing loans with sanction letters and statements',
+      'Details and documents of security offered and of the guarantor, where asked',
+      'Statutory licences needed for the activity (see the statutory checklist)'
+    ],
+    verify: []
+  },
+  pmegp: {
+    n: 'PMEGP (Prime Minister\'s Employment Generation Programme)',
+    purpose: 'Credit-linked subsidy scheme of the Government of India for setting up new micro enterprises in the non-farm sector; the bank gives the loan and the margin money subsidy is routed through the bank.',
+    docs: [
+      'Online application on the scheme portal with the acknowledgement',
+      'Photograph, Aadhaar and PAN of the applicant',
+      'Project report in the scheme format',
+      'Caste / special category certificate, where applicable',
+      'Rural area certificate, where the unit is in a rural area',
+      'Educational qualification certificate, where the scheme requires it',
+      'Entrepreneurship development training certificate, where the scheme requires it',
+      'Quotations for machinery and equipment',
+      'Proof of premises: ownership document, rent or lease agreement',
+      'Udyam registration certificate',
+      'Self-declaration that the unit is new and no other subsidy has been availed for it',
+      'Bank statements of the applicant'
+    ],
+    verify: []
+  },
+  mudra: {
+    n: 'MUDRA loan (Pradhan Mantri Mudra Yojana)',
+    purpose: 'Collateral-free bank loan for non-farm micro and small income-generating activities in manufacturing, trading and services, given under the scheme categories by loan size.',
+    docs: [
+      'Loan application in the scheme format for the applicable category',
+      'Photograph, identity and address proof of the applicant',
+      'Proof of identity and address of the business: Udyam registration, licences',
+      'Quotations for machinery, equipment or other items to be purchased',
+      'Bank statements of the applicant',
+      'Sales and purchase details of the current year for an existing unit',
+      'Income tax returns and financial statements, where the bank asks for them',
+      'Projected financial statements with this project report for higher categories',
+      'Caste / category certificate, where applicable',
+      'Proof of premises: ownership document, rent or lease agreement'
+    ],
+    verify: []
+  },
+  cgtmse: {
+    n: 'CGTMSE (credit guarantee cover for micro and small enterprises)',
+    purpose: 'Guarantee cover taken by the lending bank so that an eligible micro or small enterprise can get credit without collateral security or third-party guarantee; the guarantee fee is usually recovered from the borrower.',
+    docs: [
+      'All documents listed for general bank finance',
+      'Udyam registration certificate showing micro or small category',
+      'Declaration that no collateral security or third-party guarantee is offered for the covered loan',
+      'Consent of the borrower to bear the guarantee fee',
+      'Details of all existing credit facilities of the borrower with any lender',
+      'Details of associate concerns, where applicable'
+    ],
+    verify: []
+  },
+  standup: {
+    n: 'Stand-Up India',
+    purpose: 'Bank loan scheme for a new (greenfield) enterprise in manufacturing, services, trading or activities allied to agriculture, set up by a Scheduled Caste, Scheduled Tribe or woman entrepreneur.',
+    docs: [
+      'Application through the scheme portal or the bank branch',
+      'Photograph, identity and address proof of the applicant',
+      'Caste certificate for Scheduled Caste / Scheduled Tribe applicants',
+      'Proof that the enterprise is new and that the applicant holds the controlling stake, for a non-individual enterprise',
+      'Project report with projected financial statements',
+      'Quotations for machinery and equipment',
+      'Proof of premises: ownership document, rent or lease agreement',
+      'Udyam registration certificate',
+      'Bank statements of the applicant',
+      'Declaration that the applicant is not in default to any bank or financial institution'
+    ],
+    verify: [
+      'minimum and maximum loan amount',
+      'promoter margin percentage',
+      'repayment period and moratorium',
+      'minimum age of the applicant',
+      'controlling stake percentage required for a non-individual enterprise',
+      'whether the scheme is open for fresh sanctions on the date of the report'
+    ]
+  },
+  vishwakarma: {
+    n: 'PM Vishwakarma',
+    purpose: 'Government of India scheme for traditional artisans and craftspeople who work with their hands and tools, giving recognition, skill training, toolkit support and collateral-free credit through banks.',
+    docs: [
+      'Registration on the scheme portal through a Common Service Centre',
+      'Aadhaar, mobile number and bank account details of the artisan',
+      'Ration card or family details as asked on the portal',
+      'PM Vishwakarma certificate and identity card after verification',
+      'Skill training completion certificate, where required for the loan',
+      'Loan application to the bank',
+      'Declaration that the family has not availed similar credit-based self-employment schemes, as the scheme requires'
+    ],
+    verify: [
+      'whether the trade is in the notified list of eligible trades',
+      'loan amount for each tranche',
+      'interest rate charged to the beneficiary',
+      'repayment period for each tranche',
+      'toolkit incentive amount',
+      'training stipend',
+      'minimum age and family eligibility conditions'
+    ]
+  },
+  pmfme: {
+    n: 'PMFME (PM Formalisation of Micro Food Processing Enterprises)',
+    purpose: 'Scheme for micro food processing units to set up or upgrade with a bank loan and a credit-linked capital subsidy, with added support for groups and for branding and marketing.',
+    docs: [
+      'Online application on the scheme portal',
+      'Photograph, Aadhaar and PAN of the applicant',
+      'Detailed project report for the food processing unit',
+      'Quotations for plant and machinery',
+      'Proof of premises: ownership document, rent or lease agreement',
+      'Udyam registration certificate',
+      'FSSAI registration or licence',
+      'Bank statements of the applicant',
+      'Member list, resolution and registration papers for a group applicant',
+      'Recommendation of the district level committee, as the scheme requires'
+    ],
+    verify: [
+      'subsidy percentage',
+      'subsidy ceiling amount',
+      'minimum promoter contribution percentage',
+      'any additional State subsidy with its Government Order number',
+      'eligible items of project cost',
+      'scheme validity period'
+    ]
+  },
+  cmegp: {
+    n: 'CMEGP (Chief Minister\'s Employment Generation Programme, Karnataka)',
+    purpose: 'Government of Karnataka scheme that helps unemployed youth start a new micro enterprise with a bank loan and a State margin money subsidy.',
+    docs: [
+      'Online application on the scheme portal',
+      'Photograph, Aadhaar and PAN of the applicant',
+      'Project report in the scheme format',
+      'Educational qualification certificate',
+      'Date of birth proof',
+      'Caste / category certificate, where applicable',
+      'Rural area or residence certificate, as the scheme requires',
+      'Quotations for machinery and equipment',
+      'Proof of premises: ownership document, rent or lease agreement',
+      'Entrepreneurship development training certificate, where required',
+      'Self-declaration that no similar subsidy has been availed earlier'
+    ],
+    verify: [
+      'maximum project cost',
+      'subsidy percentage for each category of applicant',
+      'subsidy ceiling amount',
+      'promoter contribution percentage',
+      'age limits',
+      'minimum educational qualification',
+      'whether only rural units and only manufacturing or service activities are eligible',
+      'Government Order number and date'
+    ]
+  },
+  udyogini: {
+    n: 'Udyogini (Karnataka)',
+    purpose: 'Government of Karnataka scheme that helps women take up small income-generating business or service activities with a bank loan and a State subsidy.',
+    docs: [
+      'Application in the scheme format through the implementing department',
+      'Photograph, Aadhaar and address proof of the applicant',
+      'Date of birth proof',
+      'Family income certificate',
+      'Caste certificate, where applicable',
+      'Ration card or other document asked for family details',
+      'Certificate for special categories such as widowed or differently-abled applicants, where applicable',
+      'Project report or activity details with quotations',
+      'Training or experience certificate for the activity, where available',
+      'Bank passbook copy of the applicant'
+    ],
+    verify: [
+      'maximum loan amount',
+      'subsidy percentage for each category of applicant',
+      'subsidy ceiling amount',
+      'family income limit',
+      'age limits',
+      'whether the activity is in the list of eligible activities',
+      'Government Order number and date'
+    ]
+  },
+  kaip: {
+    n: 'Karnataka Industrial Policy capital subsidy',
+    purpose: 'Investment promotion (capital) subsidy of the Government of Karnataka for eligible micro, small and medium manufacturing enterprises, linked to the zone in which the taluk is classified under the Industrial Policy in force.',
+    docs: [
+      'Udyam registration certificate',
+      'Application for the incentive in the prescribed format to the district level office of the industries department',
+      'Proof of land and building: ownership document or lease agreement, approved plan',
+      'Invoices and payment proof for plant and machinery, with a certified list of fixed assets',
+      'Certificate of value of fixed assets from a qualified accountant, in the prescribed format',
+      'Term loan sanction letter and disbursement statement from the bank',
+      'Power sanction letter from {ES} and the initial power bill',
+      'Consent from the State pollution control board, where applicable',
+      'Proof of date of commencement of commercial production',
+      'Employment details showing local employment as the policy requires',
+      'Statutory registrations and licences of the unit'
+    ],
+    verify: [
+      'Industrial Policy period in force and its Government Order number',
+      'zone classification of the taluk',
+      'subsidy percentage for the zone and size of unit',
+      'subsidy ceiling amount',
+      'additional subsidy for special categories of entrepreneurs',
+      'definition of value of fixed assets eligible for subsidy',
+      'time limit for filing the claim after commencement of production',
+      'whether the activity is in the list of ineligible industries'
+    ]
+  }
+};
+
+/* Statutory checklist. `when` rules: all, gst, trade, food, mfg, power, prof, shop, pt, aop. */
+const STATUTORY = [
+  { k: 'udyam', t: 'Udyam registration', when: 'all', d: 'Udyam registration of the enterprise is obtained, or will be obtained before the loan is disbursed.' },
+  { k: 'pan', t: 'PAN', when: 'all', d: 'PAN of the proprietor or of the entity is available and is linked with the bank account.' },
+  { k: 'gst', t: 'GST registration', when: 'gst', d: 'GST registration is obtained where applicable, and returns are filed regularly.' },
+  { k: 'trade', t: 'Trade licence', when: 'trade', d: 'Trade licence from the local body (gram panchayat, municipality or city corporation) is obtained and renewed for the current year.' },
+  { k: 'shop', t: 'Shops and establishments registration', when: 'shop', d: 'The establishment is registered under the Karnataka Shops and Commercial Establishments Act, where applicable.' },
+  { k: 'pt', t: 'Profession tax registration', when: 'pt', d: 'Profession tax enrolment or registration under the Karnataka law is obtained, where applicable, and the tax is paid for the current year.' },
+  { k: 'fssai', t: 'FSSAI registration / licence', when: 'food', d: 'Food safety (FSSAI) registration or licence is obtained for handling, making or selling food items.' },
+  { k: 'kspcb', t: 'KSPCB consent', when: 'mfg', d: 'Consent for establishment and consent for operation from the Karnataka State Pollution Control Board is obtained, where applicable to the activity.' },
+  { k: 'factory', t: 'Factory licence', when: 'mfg', d: 'Factory licence under the Factories Act is obtained, where the unit is covered by that Act.' },
+  { k: 'power', t: 'Electricity sanction', when: 'power', d: 'Power connection of the required load is sanctioned by {ES}, or an application for it has been made.' },
+  { k: 'prof', t: 'Professional registration', when: 'prof', d: 'The professional holds a valid registration or certificate of practice from the body that regulates the profession.' },
+  { k: 'aop', t: 'Registration of the association / trust deed', when: 'aop', d: 'The association or trust is registered, and its bye-laws or trust deed and the list of present office bearers are available.' }
+];
 
 </script>
 <script>/* Fin Desk intake: file reading, statutory-document parsers, bank narration classifier, Tally import */
@@ -1657,7 +2329,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '5 Dec 2026, 6:02 PM'; // shown in the footer; change when the app is updated
+const BUILD = '6 Dec 2026, 10:39 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -1716,7 +2388,7 @@ function refresh() { faSync(C());
     (hasProj() ? '<button class="btn" data-act="tab" data-arg="audit" title="One press: reads the file the way a bank does (DSCR, current ratio, TOL / TNW, growth, margins) and lists what to set right">Bank check</button>' : '') + (ezOn() && hasProj() ? '<button class="btn" data-act="tab" data-arg="ez" title="EZ mode: Project report and CMA data made from this client\'s financials as they stand">Project report / CMA</button>' : '') + '<button class="btn" data-act="tab" data-arg="help" title="How to use Fin Desk, step by step">Handbook</button><button class="btn" data-act="excel">Excel</button><button class="btn pri" data-act="print" title="Saves what is on this screen as a PDF file">Save PDF</button></div></header><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">';
   if (UI.msg) { h += '<div class="flash no-print">' + esc(UI.msg) + ' <button class="lnk" data-act="clearMsg">dismiss</button></div>'; }
   h += '<main>' + ({ home: vHome, setup: vSetup, data: vData, fin: vFin, cma: c => needProj(c, 'CMA data') || vCma(c), dpr: c => needProj(c, 'The project report') || vDpr(c), audit: vAudit, help: vHelp, quick: vQuick, ez: vEz })[UI.tab](c) + '</main><footer class="ft no-print">Concept by Avinash G<span>·</span>Last updated ' + BUILD + '</footer></div>' + (UI.bridge ? vBridge(c) : '') + (UI.sense ? vSense(c) : '');
-  document.getElementById('app').innerHTML = h; window.scrollTo(0, sy);
+  const spb0 = document.querySelector('.sp-b'), spy = spb0 ? spb0.scrollTop : 0; document.getElementById('app').innerHTML = h; window.scrollTo(0, sy); splitInit(spy);
 }
 // warning shown at the head itself: which heads have nothing behind them (label -> [reason, explanation])
 function senseMap(c) { const m = {}; try { senseChecks(c, B).forEach(x => x[2].forEach(l => { if (!m[l]) m[l] = [x[0], x[1]]; })); } catch (e) { } return m; }
@@ -1766,7 +2438,7 @@ const HANDBOOK = [
     "No amount is shown negative. Drawings are never more than the opening capital, the capital brought in and the profit of the year; what cannot be drawn stays as cash in hand and the checks say so."
   ]],
   ["5. The years", [
-    "Start next year (under More, and beside the year buttons once Only this year is chosen) opens a new file for the following financial year. Every closing balance of this year is carried forward: stock, capital, written down values, loans, deposits, bank and cash, receivables and payables. The figures of the new year are estimates until you type the actual ones in Books; this year's file is kept as it is. The new year stays under the same client: the client list shows each client once, and the year is chosen from the box next to the client's name. Name, address, PAN, GSTIN and activity are the same in all its years.",
+    "Randomizer and Books show the statements of the year beside the entries, with turnover, gross profit and net profit on top, so the effect of every figure is seen at once. Drag the divider or use the arrow keys; Hide preview gives the full width back.", "EZ works out from what is asked for whether the bank needs the Project report, the CMA data or both, and says why. A term loan or a new unit needs the Project report; a CC / OD limit alone needs the CMA data.", "The Project report now carries an introduction with the NIC-2008 code, economic environment, scope, statutory clearances, implementation schedule (new units), risks and mitigation, and notes on the finance; the CMA data ends with a commentary. Every note can be edited; Regenerate wording changes only the notes you have not edited. Choose the NIC code on Report set-up when the match is weak.", "Optimise for bank norms moves only the estimates for projected years, one small step at a time, keeps a step only if it helps, and can be undone. Actual figures and loans already running are never changed. What the estimates cannot set right is listed with the amount of capital or long-term funds needed.", "Start next year (under More, and beside the year buttons once Only this year is chosen) opens a new file for the following financial year. Every closing balance of this year is carried forward: stock, capital, written down values, loans, deposits, bank and cash, receivables and payables. The figures of the new year are estimates until you type the actual ones in Books; this year's file is kept as it is. The new year stays under the same client: the client list shows each client once, and the year is chosen from the box next to the client's name. Name, address, PAN, GSTIN and activity are the same in all its years.",
     "Save PDF on the statements saves every year that is prepared: the financial year, then Provisional, then each Projected year. With Only this year it saves that year alone.",
     "To prepare only the accounts of the financial year, press Only this year beside the year buttons (or set Projected years to None). Press Add Provisional and Projected to bring them back.",
     "Projected years can be set to None when only the accounts of the financial year are wanted: no Provisional and no Projected year is then prepared, and the CMA data and Project report options are not shown until projected years are chosen again (Financials screen, Projected years).",
@@ -1900,6 +2572,14 @@ const QFA = ['Land / Immoveable Property', 'Building (Non-residential)', 'Plant 
 function quickSum(c) { const q = c.quick || { fa: [] }, p = projDefaults(c), F = sum(QFA.map((n, i) => +q.fa[i] || 0)), W = +q.wc || 0, m = (blank(p.marginPct) ? SCHEMES[p.scheme].margin : +p.marginPct) / 100, tl = p.facility !== 'WC' ? R(F * (1 - m)) : 0, wcl = p.facility !== 'TL' ? R(W * (1 - m)) : 0; return { F, W, total: F + W, m: m * 100, tl, wcl, own: F + W - tl - wcl }; }
 /* EZ mode (the default): the Project report and the CMA data are made from the client's financials as they stand, actual, provisional and projected; only the finance asked for is typed. Nothing is estimated a second time. */
 const ezOn = () => { try { return localStorage.getItem('finsuite.ez') !== 'off'; } catch (e) { return true; } };
+/* which paper the bank needs, read from what is asked for: fixed banking practice, no guesswork */
+function ezDoc(c) { const e = c.ez || {}, p = projDefaults(c), T = +e.tl > 0, L = +e.limit > 0, nw = p.bizMode === 'new', sch = p.scheme === 'pmegp' || p.scheme === 'mudra', a0 = agg(B, 0);
+  if (T && L) return { doc: 'dpr', both: true, why: 'A term loan and a CC / OD limit are asked for together. The term loan is appraised on a Project report (cost, means of finance, repayment and DSCR) and the limit on CMA data (current assets, MPBF and drawing power).' };
+  if (T) return { doc: 'dpr', why: 'A term loan is asked for. The bank appraises it on a Project report: cost of the project, means of finance, repayment schedule and DSCR.' };
+  if (L && (nw || sch)) return { doc: 'dpr', why: (nw ? 'The limit is for a new unit' : 'The limit is asked for under a scheme') + ', so the bank needs the Project report, which also carries the working capital assessment.' };
+  if (L) return { doc: 'cma', why: 'Only a CC / OD limit is asked for (' + (e.run === 'run' ? 'renewal or enhancement' : 'fresh limit') + '). The bank assesses it on CMA data: operating statement, current assets and liabilities, MPBF and drawing power.' };
+  if (a0.od > 0 && !(a0.tl > 0)) return { doc: 'cma', why: 'Nothing new is asked for and the unit already has working capital borrowings, so the yearly review is done on CMA data.' };
+  return { doc: 'dpr', why: 'No amount is typed yet. A Project report shows the unit as it is financed now; type the term loan or the limit above and this is worked out again.' }; }
 function vEz(c) { const p = projDefaults(c), e = c.ez || (c.ez = {}), a0 = agg(B, 0), run = c.loans.filter(l => !/^sch(TL|WC)$/.test(l.id) && +l.amount > 0).map(l => l.name).concat(B.Y[0].lines.filter(l => oldLoan(l) && l.amt > 0).map(l => l.label)), row = (a, b) => '<tr><td>' + a + '</td><td>' + b + '</td></tr>';
   return '<div class="panel no-print"><h2>EZ: Project report / CMA data <span class="hint">made from this client\'s financials as they stand; nothing is estimated a second time</span></h2><table class="g">' +
     row('Business', esc((c.name || '').trim() || 'Untitled client') + ' - ' + esc(c.activity || getInd(c).n) + ' - ' + STATUSES[statusOf(c)]) +
@@ -1911,7 +2591,7 @@ function vEz(c) { const p = projDefaults(c), e = c.ez || (c.ez = {}), a0 = agg(B
     '<div class="panel no-print"><h2>The finance asked for <span class="hint">leave blank what is not asked for; with both blank the report shows the unit as it is financed now</span></h2><div class="grid">' +
     fld2('New term loan ₹', inp('ez.tl', { n: 1, opt: 1 })) + fld2('Purpose of the loan', inp('ez.purpose', { ph: 'for example business improvement' }), 'used in the wording of the report') + fld2('The loan is used for', seg('ezUse', e.use || 'assets', [['assets', 'Assets'], ['wc', 'Working funds']]), (e.use || 'assets') === 'assets' ? 'added to fixed assets and depreciated' : 'no asset is added; the money stays in the business') + ((e.use || 'assets') === 'assets' ? fld2('Cost of what is bought ₹', inp('ez.capex', { n: 1, opt: 1, ph: 'blank = loan plus ' + SCHEMES.general.margin + '% margin' }), 'the part above the loan is the promoter\'s margin') : '') + fld2('Term loan rate % a year', inp('proj.rate', { n: 1 }), 'charged on the reducing balance, repaid in equal monthly instalments (EMI), as banks do') + fld2('Repayment period in years', inp('ez.yrs', { n: 1, opt: 1, ph: String(Math.round((+p.months || 60) / 12 * 10) / 10) }), 'the projection is extended to cover the whole period, up to 10 years') + fld2('Moratorium months', inp('proj.morat', { n: 1 })) +
     fld2('CC / OD limit ₹', inp('ez.limit', { n: 1, opt: 1 })) + fld2('CC / OD rate %', inp('proj.wcRate', { n: 1 })) + fld2('The limit is', seg('ezRun', e.run || 'fresh', [['fresh', 'Fresh'], ['run', 'Renewal / enhancement']])) + '</div>' +
-    '<p><button class="btn pri" data-act="ezDone" data-arg="dpr">Make the Project report</button> <button class="btn" data-act="ezDone" data-arg="cma">Make the CMA data</button></p><p class="hint">A term loan or a new unit needs the Project report; a CC / OD limit, its renewal or enhancement needs the CMA data. Both come from the same figures, so they always agree with the financials.</p></div>' +
+    (() => { const z = ezDoc(c), nm = { dpr: 'Project report', cma: 'CMA data' }, o = z.doc === 'dpr' ? 'cma' : 'dpr'; return '<p class="note"><b>What the bank will ask for: ' + (z.both ? 'Project report and CMA data' : nm[z.doc]) + '.</b> ' + esc(z.why) + '</p><p><button class="btn pri" data-act="ezDone" data-arg="' + z.doc + '">Make the ' + nm[z.doc] + '</button> <button class="btn" data-act="ezDone" data-arg="' + o + '">' + (z.both ? 'Make the ' + nm[o] + ' as well' : 'Make the ' + nm[o] + ' instead') + '</button></p><p class="hint">Worked out afresh from what is typed above. Both papers come from the same figures, so they always agree with the financials.</p></div>'; })() +
     (() => { let rows; try { rows = bankReady(c, B); } catch (x) { return ''; } const bad = rows.filter(x => x[0] === false).length, mid = rows.filter(x => x[0] === null).length - 1; return '<div class="panel no-print"><h2>How a bank will read this <span class="hint">' + (bad ? bad + (bad === 1 ? ' point needs' : ' points need') + ' correction before submitting' : mid > 0 ? 'no point fails; ' + mid + ' to keep in mind' : 'the usual norms are met') + '; worked out afresh on every change</span></h2><table class="g"><tr><th></th><th>Point</th><th>What it means and what to do</th></tr>' + rows.map(x => '<tr><td><b>' + (x[0] === true ? 'Met' : x[0] === false ? 'Not met' : 'Note') + '</b></td><td>' + esc(x[1]) + '</td><td>' + esc(x[2]) + '</td></tr>').join('') + '</table><p class="hint">These are the norms banks commonly apply to small business loans; each bank and scheme sets its own, so confirm with the branch.</p></div>'; })(); }
 function vQuick(c) {
   if (!c.quick) c.quick = { fa: [] }; c.quick.kind = quickDoc(c); if (c.quick.kind === 'cma') return quickHead(c) + vQuickCma(c); const p = projDefaults(c), s = quickSum(c), nw = p.bizMode === 'new', card = (n, t, hint, body) => '<div class="panel"><h2>' + n + '. ' + t + (hint ? ' <span class="hint">' + hint + '</span>' : '') + '</h2>' + body + '</div>';
@@ -2104,6 +2784,18 @@ function tTable(blocks, hl, hr) {
 function yearSeg() { // base and provisional years always; projected years stay folded away until asked for
   const lab = (y, i) => (i === 0 ? y.kind : y.kind === 'Provisional' ? 'Provisional' : 'Projected') + ' ' + y.label, np = B.Y.filter(y => y.kind === 'Projected').length, open = UI.showProj || (B.Y[UI.yr] && B.Y[UI.yr].kind === 'Projected');
   return '<div class="seg yr">' + B.Y.map((y, i) => y.kind === 'Projected' && !open ? '' : '<button data-act="yr" data-arg="' + i + '" class="' + (UI.yr === i ? 'on' : '') + '">' + (y.kind === 'Projected' ? y.label : lab(y, i)) + '</button>').join('') + (np ? '<button class="fold" data-act="showProj">' + (open ? 'Hide projections' : 'Projections (' + np + ')') + '</button>' : '') + (+C().assum.years ? '<button class="fold" data-act="onlyAct" title="Prepare only this financial year: no Provisional, no Projected years, no CMA data or Project report">Only this year</button>' : '<button class="fold" data-act="projOn" title="Bring back the Provisional and Projected years, CMA data and Project report">Add Provisional and Projected</button><button class="fold" data-act="nextYear" title="Opens a new file for the next financial year on the closing balances of this year; this file is kept">Start next year (' + fyLabel(C().fy, 1) + ')</button>') + '</div> <label class="hint no-print" title="Number of projected years. The number chosen here is also used for every new client.">Projected years ' + sel('assum.years', [[0, 'None: this year only']].concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(k => [k, k])), { n: 1 }) + '</label>'; }
+/* split view, only on Randomizer and Books: the editor on one side, the statements of the year on the other, so the effect of each entry on gross and net profit is seen at once */
+const pvOn = () => { try { return sessionStorage.getItem(LS + '.pv') !== 'off'; } catch (e) { return true; } };
+function splitWrap(c, ed, yrs) { const tog = '<div class="bar no-print sp-tog">' + (yrs && pvOn() ? yearSeg() + ' ' : '') + '<button class="btn" data-act="pvTog">' + (pvOn() ? 'Hide preview' : 'Show preview') + '</button></div>'; if (!pvOn()) return tog + ed;
+  const fin = UI.fin; let pv = ''; try { UI.fin = 'stmt'; pv = vFin(c); } catch (e) { pv = ''; } finally { UI.fin = fin; } const i = Math.min(UI.yr, B.Y.length - 1), a = agg(B, i), gp = a.revenue - a.cogs, k = (l, v2, pct) => '<span>' + l + ' <b>' + inr(v2) + '</b>' + (pct != null ? ' (' + pct.toFixed(1) + '%)' : '') + '</span>';
+  const strip = '<div class="sp-kpi"><span><b>' + esc(a.label) + '</b></span>' + k(ieWord('Turnover', c), a.revenue) + (a.cogs > 0 ? k('Gross profit', gp, a.revenue > 0 ? gp / a.revenue * 100 : null) : '') + k(ieWord('Net profit', c), a.np, a.revenue > 0 ? a.np / a.revenue * 100 : null) + '</div>';
+  return tog + '<div class="split" id="split"><div class="sp-a">' + ed + '</div><div class="sp-h no-print" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Divider between the editor and the preview: move with the left and right arrow keys"></div><div class="sp-b no-print" inert>' + strip + '<div class="sp-z">' + pv + '</div></div></div>'; }
+function splitInit(spy) { const s = document.getElementById('split'); if (!s) return; const a = s.querySelector('.sp-a'), h = s.querySelector('.sp-h'), b = s.querySelector('.sp-b'), z = s.querySelector('.sp-z'), key = LS + '.split';
+  const fit = () => { z.style.zoom = 1; const sh = z.querySelector('.sheet'), w = sh ? sh.offsetWidth + 8 : 0; z.style.zoom = w ? Math.min(1, Math.max(0.35, (b.clientWidth - 4) / w)) : 1; };
+  const set = (pct, keep) => { const W = s.clientWidth || 1, mn = 320 / W * 100; pct = Math.max(mn, Math.min(100 - mn - 2, pct)); if (!(pct > 0)) pct = 48; a.style.flexBasis = pct + '%'; h.setAttribute('aria-valuenow', String(Math.round(pct))); if (keep) { try { sessionStorage.setItem(key, String(pct)); } catch (e) { } } fit(); };
+  let st = 48; try { st = parseFloat(sessionStorage.getItem(key)) || 48; } catch (e) { } set(st); if (spy) b.scrollTop = spy;
+  h.addEventListener('pointerdown', e => { h.setPointerCapture(e.pointerId); const mv = ev => set((ev.clientX - s.getBoundingClientRect().left) / (s.clientWidth || 1) * 100, true), up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); }; h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up); e.preventDefault(); });
+  h.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; set((parseFloat(a.style.flexBasis) || 48) + (e.key === 'ArrowLeft' ? -2 : 2), true); e.preventDefault(); }); }
 function vFin(c) {
   if (UI.fin === 'cap' || UI.fin === 'fa') UI.fin = 'stmt';
   const anx = yy => { const a = vCap(c, yy), f = vFA(c, yy); return '<div class="sheet anx">' + a[0] + f[0] + '</div>' + a[1] + f[1]; };
@@ -2117,8 +2809,8 @@ function vFin(c) {
   else if (UI.fin === 'stmt') { const m = stmtModel(c, y), fm = fmtOf(c), ie = fm === 'ie';
     h += '<div class="sheet">' + hdr(c, stmtTitle(c, y) + per) + tTable(m.blocks, ie ? 'Expenditure' : 'Particulars', ie ? 'Income' : 'Particulars') + '</div>' +
       '<div class="sheet">' + hdr(c, kp + 'Balance Sheet as on ' + bsd) + tTable([{ left: m.bl, right: m.br }], 'Liabilities', 'Assets') + (Math.abs(y.r.diff) >= 0.01 ? '<p class="err no-print">Difference of ' + inr(y.r.diff, 1) + ' - see Audit.</p>' : '') + '</div>' + (m.scheds.length ? '<div class="sheet">' + hdr(c, 'Schedules' + (pt ? ' as on ' + bsd : ' for the year ended ' + yEnd(y))) + m.scheds.map(s => '<div class="schb"><h4 style="margin:14px 0 4px">Schedule ' + s.n + ' - ' + esc(s.title) + '</h4><table class="g"><tbody>' + s.rows.map(r => '<tr><td>' + esc(r.label) + '</td><td class="num" style="width:24%">' + inr(r.amt) + '</td></tr>').join('') + '<tr class="tot"><td><b>Total</b></td><td class="num"><b>' + inr(s.total) + '</b></td></tr></tbody></table></div>').join('') + '</div>' : '') + anx(y); }
-  else if (UI.fin === 'rand') h += ieWord(vRand(c), c);
-  else if (UI.fin === 'books') h += vBooks(c, y);
+  else if (UI.fin === 'rand') h += splitWrap(c, ieWord(vRand(c), c), true);
+  else if (UI.fin === 'books') h += splitWrap(c, vBooks(c, y), false);
   else if (UI.fin === 'sched') h += vSched(c);
   else h += vLoans(c);
   return h;
@@ -2229,7 +2921,7 @@ function vAudit(c) {
 const ACT = {
   theme: () => { const d = document.documentElement, t = d.dataset.theme === 'dark' ? 'light' : 'dark'; d.dataset.theme = t; try { localStorage.setItem('finsuite.theme', t); } catch (e) { } },
   tab: a => { UI.tab = a; if (a === 'home') pruneDrafts(null); }, showProj: () => { const o = UI.showProj || (B.Y[UI.yr] && B.Y[UI.yr].kind === 'Projected'); UI.showProj = !o; if (o && B.Y[UI.yr].kind === 'Projected') UI.yr = 0; }, fin: a => { UI.fin = a; }, cma: a => { UI.cma = a; }, yr: a => { UI.yr = +a; }, unit: a => { UI.unit = a; }, part: a => { UI.part = +a; }, reroll: () => { const A = C().assum; A.seed = (+A.seed || 0) + 1; UI.msg = 'Projected figures regenerated (variation set ' + A.seed + ').'; }, clearMsg: () => { UI.msg = ''; },
-  selClient: v => { DB.cur = v; pruneDrafts(v); UI.yr = 0; UI.log = []; }, openClient: v => { DB.cur = v; pruneDrafts(v); UI.yr = 0; UI.log = []; UI.tab = 'fin'; UI.fin = 'stmt'; }, newClient: () => { pruneDrafts(null); const c = newClient(); for (let i = 2; DB.clients.some(x => x.name === c.name); i++) c.name = 'New Client ' + i; DB.clients.push(c); DB.cur = c.id; UI.tab = 'setup'; },
+  pvTog: () => { try { sessionStorage.setItem(LS + '.pv', pvOn() ? 'off' : 'on'); } catch (e) { } }, selClient: v => { DB.cur = v; pruneDrafts(v); UI.yr = 0; UI.log = []; }, openClient: v => { DB.cur = v; pruneDrafts(v); UI.yr = 0; UI.log = []; UI.tab = 'fin'; UI.fin = 'stmt'; }, newClient: () => { pruneDrafts(null); const c = newClient(); for (let i = 2; DB.clients.some(x => x.name === c.name); i++) c.name = 'New Client ' + i; DB.clients.push(c); DB.cur = c.id; UI.tab = 'setup'; },
   quickNeed: a => { const c = C(), q = c.quick || (c.quick = { fa: [] }), p = projDefaults(c); q.need = a; p.marginPct = ''; if (a === 'new') { p.bizMode = 'new'; p.scheme = 'general'; } else if (a === 'mudra' || a === 'pmegp') { p.scheme = a; if (a === 'pmegp') p.bizMode = 'new'; } else { p.bizMode = 'existing'; p.scheme = 'general'; p.facility = a === 'tl' ? 'TL' : a === 'wc' ? 'WC' : 'COMP'; } }, quickDocOv: a => { (C().quick || (C().quick = { fa: [] })).docOv = a; },
   ezMode: () => { try { localStorage.setItem('finsuite.ez', ezOn() ? 'off' : 'on'); } catch (e) { } if (!ezOn() && UI.tab === 'ez') UI.tab = 'fin'; }, projOn: () => { C().assum.years = defYears(); }, nextYear: () => { const c0 = C(), fy = fyLabel(c0.fy, 1), had = fam(c0).find(x => x.fy === fy); if (had) { DB.cur = had.id; pruneDrafts(had.id); UI.tab = 'fin'; UI.fin = 'stmt'; UI.yr = 0; UI.log = []; UI.msg = fy + ' was already started for this client; it is now open.'; return; } if (Math.abs(B.Y[0].r.diff) >= 0.5) { UI.msg = 'The Balance Sheet for ' + c0.fy + ' does not tally. Set that right first, then start the next year.'; return; } const n = nextYearClient(c0); if (!n) { UI.msg = 'The next year could not be worked out.'; return; } c0.grp = grpOf(c0); n.grp = c0.grp; DB.clients.push(n); DB.cur = n.id; pruneDrafts(n.id); UI.tab = 'fin'; UI.fin = 'stmt'; UI.yr = 0; UI.log = []; UI.msg = 'New file for ' + fy + ' opened on the closing balances of ' + c0.fy + '. The figures of ' + fy + ' are estimates until you type the actual ones in Books; then set Base year figures to Actual. The ' + c0.fy + ' file is kept as it is.'; }, onlyAct: () => { C().assum.years = 0; UI.yr = 0; UI.msg = 'Only this financial year is prepared. CMA data and Project report are off until projected years are added again.'; }, ezRun: a => { (C().ez || (C().ez = {})).run = a; }, ezUse: a => { (C().ez || (C().ez = {})).use = a; },
   ezDone: a => { const c = C(), e = c.ez || (c.ez = {}), p = projDefaults(c), r10 = v => Math.round((+v || 0) / 10) * 10, T = Math.max(0, r10(e.tl)), L = Math.max(0, r10(e.limit));
@@ -2349,7 +3041,7 @@ function bind() {
     if (el.dataset.file === 'restore') { const f = el.files[0]; if (!f) return; try { const j = JSON.parse(deDash(await f.text())), cl = j.client || j; if (!cl.synth || !cl.assum) throw new Error('not a Fin Desk backup'); cl.id = uid(); DB.clients.push(cl); DB.cur = cl.id; UI.msg = 'Restored "' + cl.name + '".'; } catch (x) { UI.msg = 'Restore failed: ' + x.message; } save(); refresh(); return; }
     if (el.dataset.p) { if (el.dataset.p === 'assum.projEdit' && el.checked && !confirm('Type figures for projected years?\n\nProjected figures are calculated so that every year follows from the year before it. Before you type over them, note:\n\n1. A typed figure replaces the calculated one, and all later years are built on it.\n2. Loans, depreciation, opening stock, the bank balance and cash in hand cannot be typed. Cash in hand takes up the difference; a shortfall comes off drawings and closing stock, and the rest is shown as capital brought in.\n3. Profit may fall or move sharply against the trend, and DSCR, current ratio, TOL / TNW and the CMA forms change with it. The bank will ask why.\n4. A typed figure has no assumption behind it. Keep the basis ready: an order in hand, a signed lease, a quotation.\n5. Every typed figure is listed in the Trail sheet of the Excel file, with the calculated figure beside it.\n\nSwitch it on?')) { el.checked = false; return; } const v = el.type === 'checkbox' ? el.checked : el.dataset.n != null ? (el.value.trim() === '' ? (el.dataset.opt != null ? '' : 0) : num(el.value)) : el.value; setPath(c, el.dataset.p, v); if (el.dataset.p === 'synth.a.fixedAssets' && c.mode === 'synth') faFromTotal(c); if (el.dataset.p === 'name' && !String(v).trim()) c.name = 'New Client'; if (el.dataset.p === 'pan') c.pan = String(v).trim().toUpperCase(); if (el.dataset.p === 'gstin') { const g = String(v).toUpperCase().replace(/\s+/g, ''); c.gstin = g; /* characters 3 to 12 of a GSTIN are the PAN */ if (/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]{3}$/.test(g)) c.pan = g.slice(2, 12); } { const fm = /^(synth\.fa|base\.fa)\.(\d+)\.adds\./.exec(el.dataset.p); if (fm) faSplit(c, getPath(c, fm[1])[+fm[2]]); } if (el.dataset.p === 'assum.prov') { UI.yr = 0; UI.showProj = true; } if (el.dataset.p === 'assum.years') { try { localStorage.setItem('finsuite.years', Math.min(10, Math.max(1, +v || 5))); } catch (e) { } if (UI.yr > (+v || 0) + (c.assum.prov ? 1 : 0)) UI.yr = 0; } save(); redraw(); }
     else if (el.dataset.chg) { await ACT[el.dataset.chg](el.value, el); save(); redraw(); } });
-  document.addEventListener('focusout', e => { const el = e.target; if (el.dataset && el.dataset.note) { const c = C(); c.dpr.notes[el.dataset.note] = el.innerText; save(); } });
+  document.addEventListener('focusout', e => { const el = e.target; if (el.dataset && el.dataset.note) { const c = C(), k = el.dataset.note, tx = el.innerText; let g = null; try { g = dprDrafts(c)[k]; } catch (x) { } c.dpr.notes = c.dpr.notes || {}; if (g != null && tx.trim() === String(g).trim()) delete c.dpr.notes[k]; else c.dpr.notes[k] = tx; save(); } });
   document.addEventListener('dragover', e => { if (document.getElementById('drop')) { e.preventDefault(); document.getElementById('drop').classList.add('over'); } });
   document.addEventListener('dragleave', () => { const d = document.getElementById('drop'); if (d) d.classList.remove('over'); });
   document.addEventListener('drop', async e => { if (!document.getElementById('drop')) return; e.preventDefault(); const fs = await entryFiles([...e.dataTransfer.items]); if (fs.length) await takeFiles(fs); });
@@ -2408,7 +3100,7 @@ const R2 = { // row sets reused by CMA and the project report
 };
 function vCma(c) {
   const A = allAgg(), s = UI.cma, m = bankMetrics(c, B);
-  let h = '<div class="bar no-print">' + seg('cma', s, [['all', 'CMA Data (full report)'], ['assum', 'Assumptions'], ['f2', 'Form II'], ['f3', 'Form III'], ['f4', 'Form IV'], ['f5', 'Form V · MPBF'], ['f6', 'Form VI'], ['dscr', 'DSCR']]) + unitSeg() + (s === 'all' ? ' ' + coverCtl(c) : '') + '</div>';
+  let h = '<div class="bar no-print">' + seg('cma', s, [['all', 'CMA Data (full report)'], ['assum', 'Assumptions'], ['f2', 'Form II'], ['f3', 'Form III'], ['f4', 'Form IV'], ['f5', 'Form V · MPBF'], ['f6', 'Form VI'], ['dscr', 'DSCR']]) + unitSeg() + (s === 'all' ? ' ' + coverCtl(c) : '') + '</div><div class="bar no-print">' + repBtns() + '</div>';
   const sheet = (title, body) => '<div class="sheet wide">' + hdr(c, title) + unitNote() + body + '</div>';
   if (s === 'assum') { const n = Math.min(10, +c.assum.years || 0) + (c.assum.prov ? 1 : 0), ks = []; for (let k = 0; k < n; k++) ks.push(k);
     h += '<div class="panel"><h2>Projection drivers</h2><div class="grid">' + fld2('Projected years (0 to 10)', inp('assum.years', { n: 1 })) + fld2('Round projected figures to', sel('assum.round', [[10, '₹ 10'], [100, '₹ 100'], [1000, '₹ 1,000'], [1, '₹ 1']], { n: 1 })) + fld2('Head-wise variation around the growth rates', '<input type="checkbox" data-p="assum.jitter"' + (c.assum.jitter !== false ? ' checked' : '') + '>') + fld2('Gross margin gain per year (% points)', inp('assum.gpStep', { n: 1, opt: 1, ph: '0.10' }) + fld2('Park surplus cash in term deposits', '<input type="checkbox" data-p="assum.sweep"' + (c.assum.sweep === true ? ' checked' : '') + '>')) + fld2('Sales growth % per year', inp('assum.g', { n: 1 })) + fld2('or a range: minimum %', sel('assum.gMin', [['', 'not used']].concat(Array.from({ length: 51 }, (_, i) => [String(i), i + '%'])))) + fld2('maximum %', sel('assum.gMax', [['', 'not used']].concat(Array.from({ length: 51 }, (_, i) => [String(i), i + '%']))), 'with both chosen, each projected year grows by a rate within the range') + fld2('Expense inflation % per year', inp('assum.expG', { n: 1 })) + fld2('Rent escalation % per year', inp('assum.rentEsc', { n: 1 })) +
@@ -2416,7 +3108,7 @@ function vCma(c) {
       fld2('Drawings as % of profit', inp('assum.drawPct', { n: 1, opt: 1, ph: 'as in base year' })) + fld2('FD interest rate %', inp('assum.fdRate', { n: 1 })) + fld2('Discount rate for NPV %', inp('assum.disc', { n: 1 })) + (statusOf(c) === 'partnership' ? fld2('Partners\' remuneration at Sec 40(b) maximum', '<input type="checkbox" data-p="assum.remMax"' + (c.assum.remMax ? ' checked' : '') + '>') : '') + '</div><p><button class="btn" data-act="reroll">Regenerate plausible figures (re-roll)</button> <span class="hint">Figures stay fixed across edits, saves and exports until you re-roll. Opening balances, depreciation, loan interest and repayments, and locked heads are never varied. The provisional year stays within 8% of the last actuals unless you set its growth below.</span></p>' +
       (n ? '<h3>Year-wise overrides</h3><table class="g"><tr><th></th>' + ks.map(k => '<th class="num">' + B.Y[k + 1].label + '</th>').join('') + '</tr><tr><td>Sales growth %</td>' + ks.map(k => '<td>' + inp('assum.growth.' + k, { n: 1, opt: 1, ph: String(c.assum.g), w: 70 }) + '</td>').join('') + '</tr><tr><td>Additions to fixed assets</td>' + ks.map(k => '<td>' + inp('assum.capex.' + k, { n: 1, opt: 1, ph: '0', w: 90 }) + '</td>').join('') + '</tr></table>' : '') + '</div>' +
       '<div class="panel"><h2>Bank norms <span class="hint">DSCR 1.50 or more · current ratio 1.33 or more · TOL/TNW 3.0 or less · debt-equity 2.0 or less · interest coverage 2.0 or more · fixed asset coverage 1.25 or more</span></h2>' + myTable(m.rows.map(r => r.a), [{ l: 'DSCR', f: (a, i) => m.rows[i].dscr, x: 1 }, { l: 'Current ratio', f: (a, i) => m.rows[i].cr, x: 1 }, { l: 'TOL / TNW', f: (a, i) => m.rows[i].tol, x: 1 }, { l: 'Debt-equity ratio (term debt ÷ net worth)', f: a => a.capital > 0 ? (a.tl + a.unsecured) / a.capital : null, x: 1 }, { l: 'Interest coverage ratio', f: a => a.intTL + a.intOD > 0 ? a.pbdit / (a.intTL + a.intOD) : null, x: 1 }, { l: 'Fixed asset coverage (net fixed assets ÷ term loans)', f: a => a.tl > 0 ? a.fa / a.tl : null, x: 1 }]) +
-      '<p><button class="btn pri" data-act="optimize">Optimise for bank norms</button> <span class="hint">Adjusts only growth, expense inflation, gross margin (within the industry band), drawings and loan tenure, in small steps, and lists every change.</span></p>' + optBox(c) + '</div>'; }
+      '<p><button class="btn pri" data-act="optimize">Optimise for bank norms</button> <span class="hint">Moves only the estimates for projected years (growth, expense rise, gross margin within the industry band, drawings, period of a proposed loan), one small step at a time, keeps a step only if it helps, lists every change and can be undone. Actual figures are never changed.</span></p>' + optBox(c) + '</div>'; }
   const part = s => { let h = ''; if (s === 'f2') h += sheet('CMA Form II - Operating Statement', myTable(A, R2.f2));
   else if (s === 'f3') h += sheet('CMA Form III - Analysis of Balance Sheet', myTable(A, R2.f3));
   else if (s === 'f4') h += sheet('CMA Form IV - Comparative Statement of Current Assets and Current Liabilities', myTable(A, [{ h: 'Current assets' }, { l: 'Inventory', f: a => a.stock }, { l: '&nbsp;&nbsp;days of cost of sales', f: a => cosOf(a) > 0 ? a.stock / cosOf(a) * 365 : null, d: 1 }, { l: 'Receivables', f: a => a.debtors }, { l: '&nbsp;&nbsp;days of sales', f: a => a.revenue ? a.debtors / a.revenue * 365 : null, d: 1 }, { l: 'Cash and bank balances', f: a => a.cash + a.bank }, { l: 'Total current assets', f: a => a.ca, b: 1 },
@@ -2447,7 +3139,7 @@ function cmaFull(c, A, m, part, sheet) {
   const ocl = a => a.creditors + a.otherCL + a.cmNext, gap = a => a.ca - ocl(a), nwc = a => a.ca - a.cl - a.cmNext, m2 = a => Math.max(0, Math.min(gap(a) - 0.25 * a.ca, gap(a) - nwc(a))), dp = a => Math.max(0, a.stock - a.creditors) * (1 - dm.s / 100) + a.debtors * (1 - dm.d / 100), days = v => blank(v) ? 'as in ' + A[0].label : v + ' days';
   const gro = (As.growth || []).map((g, k) => blank(g) || !B.Y[k + 1] ? '' : B.Y[k + 1].label + ' ' + g + '%').filter(Boolean);
   let h = UI.pdfFull ? '' : coverOpen(c) + '<div class="cv1">CMA DATA</div><div class="cv2">' + esc(c.activity || ind.n) + '</div><div class="cvn">' + esc(c.name) + '</div><div>' + esc(c.address || '') + '</div><div class="cvb">' + (c.dpr && c.dpr.bank ? 'Submitted to<br><b>' + esc(c.dpr.bank) + '</b><br>' : '') + A[0].label + ' to ' + A[A.length - 1].label + '</div></div></div>';
-  const dsG = dscrSet(B), brief = wOpen(c, STATUSES[st].toLowerCase(), actPhrase(c.activity || ind.n, c.proj && c.proj.bizMode === 'new' && q.kind !== 'cma'));
+  const dsG = dscrSet(B), brief = wOpen(c, constWord(c), actPhrase(c.activity || ind.n, c.proj && c.proj.bizMode === 'new' && q.kind !== 'cma'));
   h += '<div class="sheet">' + hdr(c, 'CMA at a Glance') + '<p>' + esc(brief) + ' ' + esc(bizWords(c, (c.assum.capex || []).some(x => +x > 0)).outlook) + '</p>' + kv([['Name of the unit', '<b>' + esc(c.name) + '</b>'], ['Address', esc(c.address || '-')], ['Constitution', STATUSES[st]], ['Activity', esc(c.activity || ind.n)], q.kind === 'cma' ? ['Type of application', q.run === 'run' ? 'Renewal / enhancement of the existing limit' : 'Fresh limit'] : null,
     od.length ? ['Working capital limit (CC / OD)', rs(sum(od.map(l => +l.amount || 0))) + ' at ' + od.map(l => l.rate + '%').join(', ')] : null, tls.length ? ['Term loans', tls.map(l => esc(l.name) + ' ' + rs(+l.amount || 0) + ' at ' + l.rate + '% for ' + l.months + ' months').join('<br>')] : null, ['Period covered', A.map(a => a.label + ' (' + a.kind + ')').join(', ')]]) +
     '<h3>Key indicators - ' + a1.label + '</h3>' + kv([['Turnover', rs(a1.revenue)], [ieWord('Net profit'), rs(a1.np)], ['Working capital gap', rs(gap(a1))], ['Maximum permissible bank finance - second method', rs(m2(a1))], ['Bank finance by the turnover method (20% of turnover)', rs(0.2 * a1.revenue)], ['Drawing power', rs(dp(a1))], ['Current ratio (lowest year)', x2(m.minCR)], ['TOL / TNW (highest year)', x2(m.maxTol)], ds.rows.length ? ['DSCR - average / minimum', x2(ds.avg) + ' / ' + x2(ds.min)] : null]) + '</div>';
@@ -2462,6 +3154,7 @@ function cmaFull(c, A, m, part, sheet) {
     ['Stock holding', days(As.stockDays)], ['Debtor collection period', days(As.debtorDays)], ['Creditor payment period', days(As.creditorDays)], natureOf(c) === 'A' ? null : ['Drawings', blank(As.drawPct) ? 'in the same proportion to profit as in ' + A[0].label : As.drawPct + '% of profit'], ['Depreciation', 'written down value method at the rates under the Income-tax law'], c.loans.length ? ['Interest on bank finance', c.loans.map(l => esc(l.name) + ' at ' + l.rate + '%').join('; ') + '; term loans on reducing balance as per the repayment schedule'] : null,
     ['Drawing power', 'margin of ' + dm.s + '% on paid stock and ' + dm.d + '% on receivables'], ['Statutory dues', 'paid in the normal course; GST payable moves with turnover'], ['Taxation', 'no provision for income-tax is considered'], ['Rounding', 'estimated heads to the nearest ₹ ' + (+As.round >= 0 && !blank(As.round) ? As.round : 10) + '; depreciation, loan balances, loan interest and statutory dues as computed']]) + '</div>';
   const rep = repaySched(c); if (rep) h += '<div class="sheet wide">' + hdr(c, 'Repayment Schedules of Term Loans') + unitNote() + rep + '</div>';
+  try { const nt = (c.dpr.notes = c.dpr.notes || {}), cn = nt.cmanote != null ? nt.cmanote : dprDrafts(c).cmanote; if (cn) h += '<div class="sheet">' + hdr(c, 'Commentary on the CMA Data') + '<div class="ed" contenteditable="true" data-note="cmanote">' + esc(cn) + '</div></div>'; } catch (e) { }
   return h;
 }/* ---------- cover page design: corner motifs drawn from a seed kept with the client, so the cover stays the same until "New design" is pressed ---------- */
 /* CMA data cover: banknote-style line work in bands, margins or corners; the centre is kept clear for the text. colour: true = colour, false = black and white. */
@@ -2671,8 +3364,8 @@ function coverCtl(c) { const d = coverSet(c); return '<span class="hint">Cover p
 ACT.coverStyle = a => { coverSet(C()).cover = a; }; ACT.coverNew = () => { const d = coverSet(C()); d.coverSeed = (Math.imul(d.coverSeed, 1664525) + 1013904223) >>> 0 || 1; };function dpMargins(c) { const A = c.assum, v = (x, d) => blank(x) ? d : Math.min(100, Math.max(0, +x || 0)); return { s: v(A.dpStock, 25), d: v(A.dpDebt, 40) }; }
 function optBox(c) { const o = c.optLog; if (!o) return ''; const row = (l, a, b, ok) => '<tr><td>' + l + '</td><td class="num">' + x2(a) + '</td><td class="num">' + x2(b) + '</td><td>' + (ok ? '<span class="pill ok">met</span>' : '<span class="pill warn">not met</span>') + '</td></tr>';
   return '<div class="opt"><h3>Last optimisation</h3>' + (o.diffs.length ? '<table class="g"><tr><th>Driver adjusted</th><th>From</th><th>To</th></tr>' + o.diffs.map(d => '<tr><td>' + esc(d.what) + '</td><td>' + esc(d.from) + '</td><td>' + esc(d.to) + '</td></tr>').join('') + '</table>' : '<p>No adjustment was needed or possible.</p>') +
-    '<table class="g"><tr><th>Norm</th><th class="num">Before</th><th class="num">After</th><th></th></tr>' + row('Minimum DSCR (1.50 or more)', o.before.minDscr, o.after.minDscr, o.met.d) + row('Minimum current ratio (1.33 or more)', o.before.minCR, o.after.minCR, o.met.c) + row('Maximum TOL / TNW (3.0 or less)', o.before.maxTol, o.after.maxTol, o.met.t) + '</table></div>'; }
-ACT.optimize = () => { const o = optimize(C()); UI.msg = o.diffs.length ? 'Optimiser adjusted ' + o.diffs.length + ' driver(s). See the change list.' : 'Optimiser made no changes.'; };
+    '<table class="g"><tr><th>Norm</th><th class="num">Before</th><th class="num">After</th><th></th></tr>' + row('Minimum DSCR (1.25 or more)', o.before.minDscr, o.after.minDscr, o.met.d) + (o.after.avgDscr !== undefined ? row('Average DSCR (1.50 or more)', o.before.avgDscr, o.after.avgDscr, o.met.a) : '') + row('Minimum current ratio (1.33 or more)', o.before.minCR, o.after.minCR, o.met.c) + row('Maximum TOL / TNW (3.0 or less)', o.before.maxTol, o.after.maxTol, o.met.t) + '</table>' + ((o.todo || []).length ? '<p class="note"><b>Still short. The estimates cannot set this right; it needs a real change:</b><br>' + o.todo.map(esc).join('<br>') + '</p>' : '') + '<p class="hint">Only the estimates for projected years were moved. Actual figures and loans already running are never changed, and every Balance Sheet was checked to tally after each step.' + (o.undo ? ' <button class="lnk" data-act="optUndo">Undo this optimisation</button>' : '') + '</p></div>'; }
+ACT.optimize = () => { const c = C(), e0 = B.audit.filter(a => a.sev === 'err').length, o = optimize(c); refresh(); if (o.undo && ((B.verify && B.verify.fails.length) || B.audit.filter(a => a.sev === 'err').length > e0 || !B.Y.every(y => Math.abs(y.r.diff) < 0.5))) { optRestore(c, o.undo); c.optLog = null; UI.msg = 'The optimiser was taken back: its changes did not pass the checks. Nothing is changed.'; return; } const left = (o.todo || []).length; UI.msg = (o.diffs.length ? 'Optimiser moved ' + plural(o.diffs.length, 'estimate') + '; see the list under the button.' : 'Optimiser made no changes.') + (left ? ' ' + plural(left, 'norm') + ' still short: see what is needed.' : o.diffs.length ? ' All the norms are met.' : ''); };
 ACT.applyScheme = () => { const m = applyScheme(C()); UI.msg = 'Loans rebuilt from the scheme: term loan ' + inr(m.tl) + ', working capital limit ' + inr(m.wcl) + (m.subsidy ? ', subsidy ' + inr(m.subsidy) : '') + '.'; };
 ACT.addCost = () => { const c = C(); if (!c.proj.cost) c.proj.cost = projectCost(c, B); c.proj.cost.push({ item: 'New item', amt: 0, type: 'fixed' }); };
 ACT.editCost = () => { const c = C(); c.proj.cost = projectCost(c, B); }; ACT.resetCost = () => { C().proj.cost = null; }; ACT.delCost = a => { C().proj.cost.splice(+a, 1); };
@@ -2728,7 +3421,7 @@ function bizWords(c, capex) { const nat = natureOf(c), nw = !!(c.proj && c.proj.
   return { env: demand + ' ' + outside + ' ' + comp, plan: aim + ' ' + how + ' ' + grow, ctrl, outlook: how + ' ' + grow,
     sw: T ? { s: ['Wide range of goods kept in ready stock'], w: ['Margins depend on purchase prices set by suppliers'], t: ['Customers shifting to online buying'] } : M ? { s: ['Direct control over quality and cost of production'], w: ['Dependence on timely supply of inputs and power'], t: ['Cheaper substitutes and larger makers'] } : { s: ['Service built on skilled and trained hands'], w: ['Dependence on skilled staff'], t: ['Customers moving to larger or branded providers'] } }; }
 function drafts(c, m, cs, ds, A) {
-  const ind = getInd(c), st = STATUSES[statusOf(c)].toLowerCase(), p = c.proj, a1 = A[Math.min(1, A.length - 1)], aL = A[A.length - 1], act = c.activity || ind.n, nw = p.bizMode === 'new';
+  const ind = getInd(c), st = constWord(c), p = c.proj, a1 = A[Math.min(1, A.length - 1)], aL = A[A.length - 1], act = c.activity || ind.n, nw = p.bizMode === 'new';
   /* the figures never change; only the wording varies, by the client's wording seed */
   const v = (k, arr) => wv(c, k, arr), part = statusOf(c) === 'partnership', who = part ? 'partners' : 'promoter', duties = 'purchases, production / service delivery, sales and finance';
   const fin = (m.tl ? 'a term loan of ₹ ' + inr(m.tl) + (p.purpose ? ' for ' + actLow(p.purpose) : '') : '') + (m.tl && m.wcl ? ' and ' : '') + (m.wcl ? 'a working capital limit of ₹ ' + inr(m.wcl) : ''), own = '₹ ' + inr(m.own) + ' (' + m.ownPct.toFixed(1) + '%)', tc = '₹ ' + inr(m.total);
@@ -2752,7 +3445,8 @@ function drafts(c, m, cs, ds, A) {
   const O = ['Growing local demand', 'Scope to add products, services or capacity', 'Government credit and subsidy schemes for small enterprises', 'Rising incomes and spending in the area', 'Wider reach through digital payments and online orders', 'Repeat orders and referrals from satisfied customers'];
   const BW = bizWords(c, m.F > 0 || (c.assum.capex || []).some(x => +x > 0)); S.push.apply(S, BW.sw.s); Wk.push.apply(Wk, BW.sw.w);
   const Th = BW.sw.t.concat(['Price competition from larger and online players', 'Increase in input, power and labour costs', 'Changes in tax and regulatory requirements', 'Entry of new competitors in the locality', 'Fluctuation in demand with economic conditions']);
-  return {
+  const st3 = (() => { try { return stress(c); } catch (e) { return []; } })(), MD = moreDrafts(c, p, m, ds, A, bankMetrics(c, B), st3);
+  const D = Object.assign({
     exec: wOpen(c, st, actPhrase(act, nw)) + ' ' + cost + turn + dsc,
     promoter: v('prom', ['The ' + who + (part ? ' have' : ' has') + ' hands-on experience in ' + actLow(act) + ' and will look after ' + duties + '.', 'The business is managed by the ' + who + ', who ' + (part ? 'have' : 'has') + ' practical experience in ' + actLow(act) + ' and personally ' + (part ? 'attend' : 'attends') + ' to ' + duties + '.', 'With hands-on experience in ' + actLow(act) + ', the ' + who + ' directly ' + (part ? 'supervise ' : 'supervises ') + duties + '.', 'Day-to-day management rests with the ' + who + ', who ' + (part ? 'know' : 'knows') + ' the line of ' + actLow(act) + ' and ' + (part ? 'handle ' : 'handles ') + duties + '.', 'The ' + who + (part ? ' are' : ' is') + ' personally involved in the business and ' + (part ? 'take' : 'takes') + ' care of ' + duties + ', drawing on practical experience in ' + actLow(act) + '.']),
     business: v('biz', [(nw ? 'The unit will carry on ' : 'The unit carries on ') + act.toLowerCase(), (nw ? 'The proposed activity of the unit is ' : 'The activity of the unit is ') + act.toLowerCase(), 'The unit ' + (nw ? 'will be ' : 'is ') + actPhrase(act, false), (nw ? 'The line of activity proposed is ' : 'The line of activity is ') + act.toLowerCase(), (nw ? 'The business proposed to be set up is ' : 'The business carried on is ') + act.toLowerCase()]) + '.',
@@ -2762,7 +3456,7 @@ function drafts(c, m, cs, ds, A) {
     assump: v('as1', ['Sales growth of ' + g + '% a year; expenses rising at ' + c.assum.expG + '% a year and rent at ' + c.assum.rentEsc + '%.', 'Sales are taken to grow at ' + g + '% a year, expenses at ' + c.assum.expG + '% a year and rent at ' + c.assum.rentEsc + '%.', 'Yearly increase assumed: sales ' + g + '%, expenses ' + c.assum.expG + '% and rent ' + c.assum.rentEsc + '%.', 'Growth of ' + g + '% a year in sales, with expenses increasing by ' + c.assum.expG + '% and rent by ' + c.assum.rentEsc + '% a year.']) + '\nDepreciation on the written down value method at Income-tax rates.\n' + v('as2', ['Stock, receivables and payables held at the base-year holding periods unless stated.', 'Holding periods of stock, receivables and payables are kept as in the base year unless stated.', 'Stock, receivables and payables follow the holding periods of the base year unless stated otherwise.', 'Unless stated, the base-year holding periods are applied to stock, receivables and payables.']) + '\nInterest on the term loan at ' + (c.loans[0] ? c.loans[0].rate : p.rate) + '% on reducing balance; no income-tax provision is considered.\nCost of assets as per quotations / management estimates.',
     concl: (ds.rows.length && ds.min < 1.2 ? dscrWord(c, ds) + rw : (ds.rows.length ? dscrWord(c, ds) + ' ' : '') + rw.trim() + (rw ? ' ' : '') + v('concl', ['The cash accruals projected are sufficient to repay the proposed bank finance along with interest as scheduled; the proposal is considered viable.', 'In view of the projected cash accruals, the proposed bank finance can be serviced as scheduled, and the proposal is considered viable.', 'On the above projections the unit generates sufficient cash accruals to service the proposed bank finance, and the proposal is considered viable.', 'The projections show cash accruals adequate to meet the instalments and interest on the proposed bank finance. The proposal is therefore considered viable.', 'Based on the above, the unit is expected to earn enough to repay the proposed bank finance with interest on time, and the proposal is considered viable.'])),
     hints: { promoter: 'Optional: add age, qualification, years of experience, residential address and other business interests.', business: 'Optional: describe the products or services, the process, the premises (owned or rented) and the licences held, such as GST, Udyam, trade licence' + (/food|restaurant|bakery|dairy/i.test(ind.id) ? ', FSSAI' : '') + '.', market: 'Optional: name key customers, competitors and the basis of pricing.' }
-  };
+  }, { intro: MD.intro, econ: MD.econ, scope: MD.scope, statutory: MD.statutory, schedule: MD.schedule, risks: MD.risks, finnote: MD.finnote, cmanote: MD.cmanote }); D.concl += MD.conclAdd; Object.defineProperty(D, 'x', { value: { st3, nic: MD.nic, ka: MD.ka, verify: MD.verify }, enumerable: false }); return D;
 }
 /* wording seed: one per client, so screen, PDF and reprints read the same */
 /* comment on repayment capacity, worded from the figures themselves: the band decides what may be said, the seed only how */
@@ -2790,14 +3484,14 @@ function wordSeed(c) { const d = coverSet(c); if (!d.wordSeed) d.wordSeed = ((d.
 function wHash(c, k) { let h = wordSeed(c); for (let i = 0; i < k.length; i++) h = Math.imul(h ^ k.charCodeAt(i), 16777619) >>> 0; h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; return (h ^ (h >>> 15)) >>> 0; }
 function wv(c, k, arr) { return arr[wHash(c, k) % arr.length]; }
 function wpick(c, k, pool, n) { return pool.map((x, i) => [wHash(c, k + i), i, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).sort((a, b) => a[1] - b[1]).map(x => x[2]); }
-function wOpen(c, st, phrase) { const nm = c.name || 'The unit', at = c.address ? ' at ' + c.address : ''; return wv(c, 'open', [nm + ' is a ' + st + ' ' + phrase + at + '.', nm + ' is a ' + st + (at ? ' having its place of business' + at : '') + ' and is ' + phrase + '.', 'This report relates to ' + nm + ', a ' + st + ' ' + phrase + at + '.', nm + (at ? ',' + at.replace(/^ at/, '') + ',' : '') + ' is a ' + st + ' ' + phrase + '.', 'The unit, ' + nm + ', is a ' + st + ' ' + phrase + at + '.']); }
+function wOpen(c, st, phrase) { const nm = c.name || 'The unit', at = c.address ? ' at ' + c.address : '', a = anA(st); return wv(c, 'open', [nm + ' is ' + a + ' ' + phrase + at + '.', nm + ' is ' + a + (at ? ' having its place of business' + at : '') + ' and is ' + phrase + '.', 'This report relates to ' + nm + ', ' + a + ' ' + phrase + at + '.', nm + (at ? ',' + at.replace(/^ at/, '') + ',' : '') + ' is ' + a + ' ' + phrase + '.', 'The unit, ' + nm + ', is ' + a + ' ' + phrase + at + '.']); }
 
 function vDpr(c) {
   const p = projDefaults(c), m = meansOfFinance(c, B), cs = cashSeries(c, B), ds = dscrSet(B), A = allAgg(), bm = bankMetrics(c, B), D = drafts(c, m, cs, ds, A), nt = c.dpr.notes || (c.dpr.notes = {}), st = statusOf(c), ind = getInd(c);
-  const note = (k, cls) => '<div class="ed ' + (cls || '') + '" contenteditable="true" data-note="' + k + '">' + esc(nt[k] != null ? nt[k] : D[k]) + '</div>' + (D.hints[k] ? '<div class="hint no-print">' + D.hints[k] + '</div>' : '');
+  const noteH = (title, k, cls) => (nt[k] != null ? nt[k] : D[k]) ? '<h3>' + title + '</h3>' + note(k, cls) : '', nicX = D.x.nic; const note = (k, cls) => '<div class="ed ' + (cls || '') + '" contenteditable="true" data-note="' + k + '">' + esc(nt[k] != null ? nt[k] : D[k]) + '</div>' + (D.hints[k] ? '<div class="hint no-print">' + D.hints[k] + '</div>' : '');
   const page = (title, body, wide) => '<div class="sheet' + (wide ? ' wide' : '') + '"><div class="rh">' + esc(c.name) + ' - Project Report</div><h1 class="rt">' + title + '</h1>' + body + '</div>';
   const kv = rows => '<table class="T one kv">' + rows.filter(Boolean).map(r => '<tr><td style="width:42%">' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('') + '</table>';
-  const d = c.dpr; d.nwA = d.nwA || [{ item: 'Residential house / site', amt: 0 }, { item: 'Gold and jewellery', amt: 0 }, { item: 'Bank deposits and investments', amt: 0 }, { item: 'Capital in the business', amt: Math.round(B.Y[0].r.capitalTotal) }]; d.nwL = d.nwL || [{ item: 'Housing / personal loans', amt: 0 }];
+  const d = c.dpr, d0 = d; d.nwA = d.nwA || [{ item: 'Residential house / site', amt: 0 }, { item: 'Gold and jewellery', amt: 0 }, { item: 'Bank deposits and investments', amt: 0 }, { item: 'Capital in the business', amt: Math.round(B.Y[0].r.capitalTotal) }]; d.nwL = d.nwL || [{ item: 'Housing / personal loans', amt: 0 }];
   d.util = d.util || [{ item: 'Power - connected load', amt: '' }, { item: 'Water requirement', amt: '' }, { item: 'Manpower - skilled', amt: '' }, { item: 'Manpower - unskilled', amt: '' }, { item: 'Manpower - administration and sales', amt: '' }, { item: 'Working days / shifts', amt: '300 days, single shift' }];
   d.rm = d.rm || [{ item: 'Principal raw material', amt: '' }, { item: 'Other inputs and consumables', amt: '' }, { item: 'Packing material', amt: '' }]; d.cap = d.cap || []; const cu = i => blank(d.cap[i]) ? Math.min(90, 60 + 10 * i) : +d.cap[i];
   const edNil = (r, txt) => !String(r.item || '').trim() || (txt ? !String(r.amt == null ? '' : r.amt).trim() : !(+r.amt)), edAll = (path, txt) => getPath(c, path).every(r => edNil(r, txt)) ? ' class="no-print"' : '';
@@ -2806,8 +3500,8 @@ function vDpr(c) {
   let h = '<div class="panel no-print"><h2>Report set-up</h2><div class="bar"><span class="hint">Report type</span> ' + seg('setType', p.scheme === 'pmegp' || p.scheme === 'mudra' ? p.scheme : p.scheme === 'general' ? p.bizMode : '', [['new', 'New business'], ['existing', 'Existing business'], ['mudra', 'Mudra loan'], ['pmegp', 'PMEGP']]) + ' ' + seg('setProj', p.bizMode, [['new', 'New business'], ['existing', 'Existing business - expansion / renewal']]) + seg('setFac', p.facility, [['TL', 'Term loan only'], ['WC', 'Working capital only'], ['COMP', 'Composite (TL + CC/OD)']]) + unitSeg() + ' ' + coverCtl(c) + '</div><div class="grid">' +
     fld2('Scheme', sel('proj.scheme', Object.entries(SCHEMES).map(([k, v]) => [k, v.n]))) + (p.scheme === 'pmegp' ? fld2('Beneficiary category', sel('proj.cat', [['general', 'General'], ['special', 'Special (SC/ST/OBC/women/minority/ex-servicemen/PH/NER)']])) + fld2('Location', sel('proj.area', [['urban', 'Urban'], ['rural', 'Rural']])) : fld2('Promoter margin %', inp('proj.marginPct', { n: 1, opt: 1, ph: String(SCHEMES[p.scheme].margin) }))) +
     (p.scheme === 'cgtmse' ? fld2('Guarantee fee % per year', inp('proj.cgFee', { n: 1, opt: 1, ph: '0.85' })) : '') + fld2('Term loan rate %', inp('proj.rate', { n: 1 })) + fld2('Repayment months', inp('proj.months', { n: 1 })) + fld2('Moratorium months', inp('proj.morat', { n: 1 })) + fld2('First instalment month', sel('proj.startMonth', ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'].map((x, i) => [i, x]), { n: 1 })) + fld2('CC / OD rate %', inp('proj.wcRate', { n: 1 })) +
-    fld2('Bank / branch addressed to', inp('dpr.bank')) + fld2('Employment (numbers)', inp('dpr.emp')) + fld2('Promoter contact', inp('dpr.contact')) + '</div><p class="hint">' + esc(SCHEMES[p.scheme].note) + '</p>' +
-    '<p><button class="btn pri" data-act="applyScheme">Build loans from this scheme</button> <button class="btn" data-act="optimize">Optimise for bank norms</button> <span class="hint">“Build loans” replaces the scheme term loan and CC/OD limit under Financials → Loans using the project cost and margins below. Other loans are left as they are.</span></p>' + optBox(c) + '</div>';
+    fld2('Bank / branch addressed to', inp('dpr.bank')) + fld2('Employment (numbers)', inp('dpr.emp')) + fld2('Promoter contact', inp('dpr.contact')) + fld2('NIC-2008 code', '<select data-chg="nicPick">' + (nicX.code ? [[nicX.picked ? nicX.code : '', nicX.code + ' ' + nicX.desc]].concat(nicX.alts.map(a => [a.code, a.code + ' ' + a.desc])).concat(nicX.picked ? [['', 'Let the app choose']] : []) : [['', 'Not found: describe the activity in Setup']]).map((o, i) => '<option value="' + esc(o[0]) + '"' + (i === 0 ? ' selected' : '') + '>' + esc(o[1].length > 70 ? o[1].slice(0, 68) + '...' : o[1]) + '</option>').join('') + '</select>', nicX.code && nicX.weak ? 'weak match: choose the right one, or it is left out of the report' : nicX.verify ? 'check this code against the NIC-2008 list before use' : 'chosen from the activity; change it if another fits better') + fld2('Scheme wording (optional)', sel('dpr.schemeW', [['', 'None']].concat(typeof SCHEME_TEXT === 'undefined' ? [] : Object.keys(SCHEME_TEXT).filter(k => !SCHEMES[k]).map(k => [k, SCHEME_TEXT[k].n]))), 'adds the scheme name and checklist to the wording; no figure is assumed') + (d0.schemeW === 'kaip' ? fld2('Industrial Policy zone', inp('dpr.zone')) : '') + fld2('Collateral offered, if any', inp('dpr.collateral')) + '</div><p class="hint">' + esc(SCHEMES[p.scheme].note) + '</p>' +
+    '<p><button class="btn pri" data-act="applyScheme">Build loans from this scheme</button> <button class="btn" data-act="optimize">Optimise for bank norms</button> <span class="hint">“Build loans” replaces the scheme term loan and CC/OD limit under Financials → Loans using the project cost and margins below. Other loans are left as they are.</span></p>' + optBox(c) + '<p>' + repBtns() + '</p></div>';
   // cover
   h += coverOpen(c, 1) + '<div class="cv1">PROJECT REPORT</div><div class="cv2">' + esc(c.activity || ind.n) + '</div><div class="cvn">' + esc(c.name) + '</div><div>' + esc(c.address || '') + '</div><div class="cvb">' + (d.bank ? 'Submitted to<br><b>' + esc(d.bank) + '</b><br>' : '') + SCHEMES[p.scheme].n + ' · ' + ({ TL: 'Term Loan', WC: 'Working Capital', COMP: 'Term Loan and Working Capital' })[p.facility] + '</div></div></div>';
   // 1 at a glance
@@ -2820,7 +3514,7 @@ function vDpr(c) {
     '<h3>Statement of promoter\'s net worth</h3><div class="two"><div><h4' + edAll('dpr.nwA') + '>Assets</h4>' + edT('dpr.nwA', 'Value') + '</div><div><h4' + edAll('dpr.nwL') + '>Liabilities</h4>' + edT('dpr.nwL', 'Amount') + '</div></div><p class="note"><b>Net worth: ' + rs(sum(d.nwA.map(r => +r.amt || 0)) - sum(d.nwL.map(r => +r.amt || 0))) + '</b></p>');
   // 3 business
   const capRows = A.map((a, i) => ({ a, i })).filter(x => x.i > 0 || p.bizMode === 'new' || A.length === 1);
-  h += page('3. Business, Market and Capacity', '<h3>The business</h3>' + note('business') + '<h3>Market and customers</h3>' + note('market') + '<h3>Business environment and competition</h3>' + note('env') + '<h3>Business approach and plan for growth</h3>' + note('plan') + (A[0].purchases > 0 || A[A.length - 1].purchases > 0 ? '<h3' + edAll('dpr.rm', 1) + '>' + (natureOf(c) === 'T' ? 'Goods dealt in and sources of supply' : 'Raw materials and inputs') + '</h3>' + edT('dpr.rm', natureOf(c) === 'T' ? 'Source / monthly purchase' : 'Monthly requirement / source', 1) : '') + '<h3' + edAll('dpr.util', 1) + '>Utilities and manpower</h3>' + edT('dpr.util', 'Requirement', 1) +
+  h += page('3. Business, Market and Capacity', noteH('Introduction', 'intro') + '<h3>The business</h3>' + note('business') + noteH('Scope of the project', 'scope') + '<h3>Market and customers</h3>' + note('market') + noteH('Economic environment', 'econ', 'pre') + '<h3>Business environment and competition</h3>' + note('env') + '<h3>Business approach and plan for growth</h3>' + note('plan') + (A[0].purchases > 0 || A[A.length - 1].purchases > 0 ? '<h3' + edAll('dpr.rm', 1) + '>' + (natureOf(c) === 'T' ? 'Goods dealt in and sources of supply' : 'Raw materials and inputs') + '</h3>' + edT('dpr.rm', natureOf(c) === 'T' ? 'Source / monthly purchase' : 'Monthly requirement / source', 1) : '') + '<h3' + edAll('dpr.util', 1) + '>Utilities and manpower</h3>' + edT('dpr.util', 'Requirement', 1) + noteH('Statutory registrations and clearances', 'statutory', 'pre') + noteH('Implementation schedule', 'schedule', 'pre') +
     '<h3>Capacity utilisation and break-even</h3><table class="M"><tr><th style="text-align:left">Year</th><th>Capacity utilised %</th><th>Sales</th><th>Break-even sales</th><th>Break-even as % of installed capacity</th></tr>' + capRows.map((x, j) => '<tr><td>' + x.a.label + '</td><td class="n"><input class="num bare" data-n data-opt data-p="dpr.cap.' + j + '" value="' + cu(j) + '" style="width:60px"></td><td class="n">' + fmt(x.a.revenue) + '</td><td class="n">' + (x.a.bep == null ? '-' : fmt(x.a.bep)) + '</td><td class="n">' + (x.a.bep == null || !x.a.revenue ? '-' : pc(x.a.bep / x.a.revenue * cu(j))) + '</td></tr>').join('') + '</table>' +
     '<h3>SWOT</h3><table class="T sw"><tr><th>Strengths</th><th>Weaknesses</th></tr><tr><td>' + note('s', 'pre') + '</td><td>' + note('w', 'pre') + '</td></tr><tr><th>Opportunities</th><th>Threats</th></tr><tr><td>' + note('o', 'pre') + '</td><td>' + note('t', 'pre') + '</td></tr></table>');
   // 4 cost & means
@@ -2828,7 +3522,7 @@ function vDpr(c) {
   h += page('4. Project Cost and Means of Finance', '<h3>Cost of the project</h3><table class="T one"><tr><th>Particulars</th><th style="width:18%">Nature</th><th style="width:24%">Amount</th>' + (ce ? '<th class="no-print" style="width:60px"></th>' : '') + '</tr>' + m.cost.map((x, i) => '<tr><td>' + (ce ? inp('proj.cost.' + i + '.item', { cls: 'bare' }) : esc(x.item)) + '</td><td>' + (ce ? sel('proj.cost.' + i + '.type', [['fixed', 'Fixed capital'], ['wc', 'Working capital']]) : x.type === 'wc' ? 'Working capital' : 'Fixed capital') + '</td><td class="n">' + (ce ? inp('proj.cost.' + i + '.amt', { n: 1, cls: 'bare' }) : fmt(x.amt)) + '</td>' + (ce ? '<td class="no-print"><button class="lnk" data-act="delCost" data-arg="' + i + '">remove</button></td>' : '') + '</tr>').join('') + '<tr class="tot"><td>Total project cost</td><td></td><td class="n">' + fmt(m.total) + '</td>' + (ce ? '<td class="no-print"></td>' : '') + '</tr></table>' +
     '<p class="no-print">' + (ce ? '<button class="lnk" data-act="addCost">+ add item</button> · <button class="lnk" data-act="resetCost">revert to automatic</button>' : '<button class="lnk" data-act="editCost">edit cost items</button>') + '</p>' +
     '<h3>Means of finance</h3><table class="T one"><tr><th>Source</th><th style="width:18%">% of cost</th><th style="width:24%">Amount</th></tr>' + [['Term loan from bank', m.tl], ['Working capital limit from bank', m.wcl], ['Creditors, unsecured loans and other liabilities', m.other || 0], ['Promoter\'s contribution', m.own]].filter(r => r[1] || r[0][0] !== 'C').map(r => '<tr><td>' + r[0] + '</td><td class="n">' + (m.total ? pc(r[1] / m.total * 100) : '-') + '</td><td class="n">' + fmt(r[1]) + '</td></tr>').join('') + '<tr class="tot"><td>Total</td><td class="n">100.0%</td><td class="n">' + fmt(m.total) + '</td></tr></table>' +
-    (m.subsidy ? '<h3>Subsidy</h3>' + kv([['Margin money subsidy at ' + m.subPct + '% of project cost', rs(m.subsidy)], ['Held as term deposit (no interest) for', '3 years from first disbursement'], ['Adjusted against the term loan in', B.Y[Math.min(B.Y.length - 1, Math.floor((((tl0 && +tl0.fromYear) || 0) * 12 + ((tl0 && +tl0.startMonth) || 0) + 36) / 12))].label], ['Interest charged on the subsidy portion meanwhile', 'Nil']]) : '') + (m.notes.length ? '<p class="note">' + m.notes.map(esc).join('<br>') + '</p>' : '') + '<p class="note">Margin applied: ' + m.mF + '% on fixed capital, ' + m.mW + '% on working capital.</p>');
+    (m.subsidy ? '<h3>Subsidy</h3>' + kv([['Margin money subsidy at ' + m.subPct + '% of project cost', rs(m.subsidy)], ['Held as term deposit (no interest) for', '3 years from first disbursement'], ['Adjusted against the term loan in', B.Y[Math.min(B.Y.length - 1, Math.floor((((tl0 && +tl0.fromYear) || 0) * 12 + ((tl0 && +tl0.startMonth) || 0) + 36) / 12))].label], ['Interest charged on the subsidy portion meanwhile', 'Nil']]) : '') + (m.notes.length ? '<p class="note">' + m.notes.map(esc).join('<br>') + '</p>' : '') + '<p class="note">Margin applied: ' + m.mF + '% on fixed capital, ' + m.mW + '% on working capital.</p>' + noteH('Notes on the finance', 'finnote', 'pre') + (D.x.verify.length ? '<p class="note no-print">' + D.x.verify.map(x => '[verify: ' + esc(x) + ']').join(' ') + (d.zone ? ' Zone entered: ' + esc(d.zone) + '.' : '') + ' These are not printed; put the confirmed figures in the note above.</p>' : '') + (schemeW(c) && (schemeW(c).docs || []).length ? '<p class="hint no-print"><b>Papers usually asked for under ' + esc(schemeW(c).n) + ':</b> ' + schemeW(c).docs.map(esc).join('; ') + '.</p>' : ''));
   // 5 profitability, BS, cash flow
   const expL = B.Y[0].lines.filter(l => l.sec === 'indirect' && !/^int:/.test(l.key || '') && l.key !== 'intLoan' && l.key !== 'intOD'), amtOf = (i, id) => { const l = B.Y[i].lines.find(x => x.id === id); return l ? l.amt : 0; };
   const dirL = B.Y[0].lines.filter(l => l.sec === 'direct');
@@ -2844,17 +3538,108 @@ function vDpr(c) {
   const noRep = !ds.rows.length && !rep; /* nothing to repay: the page is left out and the next one takes its number */
   if (!noRep) h += page('7. Repayment Schedule and Debt Service Coverage', unitNote() + (ds.rows.length ? '<h3>Debt service coverage ratio</h3>' + myTable(ds.rows, R2.dscr) + '<p class="note"><b>Average DSCR ' + x2(ds.avg) + ' · Minimum DSCR ' + x2(ds.min) + '</b></p>' + svgLine(ds.rows.map(a => a.label), ds.rows.map(a => a.dscr), 1.5, 'DSCR by year') : '<p>No term loan in the proposal.</p>') + (rep || ''), 1);
   // 8 viability
-  const st3 = stress(c), topExp = B.Y[Math.min(1, B.Y.length - 1)].lines.filter(l => l.sec === 'indirect' || l.sec === 'purchases' || l.sec === 'direct').map(l => [l.label, l.amt]).sort((x, y) => y[1] - x[1]), top = topExp.slice(0, 8), restE = topExp.slice(8).reduce((s, x) => s + x[1], 0); if (restE > 0) top.push(['Other expenses', restE]);
+  const st3 = D.x.st3.length ? D.x.st3 : stress(c), topExp = B.Y[Math.min(1, B.Y.length - 1)].lines.filter(l => l.sec === 'indirect' || l.sec === 'purchases' || l.sec === 'direct').map(l => [l.label, l.amt]).sort((x, y) => y[1] - x[1]), top = topExp.slice(0, 8), restE = topExp.slice(8).reduce((s, x) => s + x[1], 0); if (restE > 0) top.push(['Other expenses', restE]);
   h += page((noRep ? '7' : '8') + '. Viability - Break-even, Ratios, Returns and Sensitivity', unitNote() + '<h3>Break-even analysis</h3>' + myTable(A, [{ l: 'Sales / receipts', f: a => a.revenue }, { l: 'Variable cost', f: a => a.varCost }, { l: 'Contribution', f: a => a.revenue - a.varCost }, { l: 'Fixed cost (including depreciation and interest)', f: a => a.fixCost }, { l: 'Break-even sales', f: a => a.bep, b: 1 }, { l: 'Break-even as % of sales', f: a => a.bep != null && a.revenue ? a.bep / a.revenue * 100 : null, p: 1 }, { l: 'Cash break-even sales', f: a => a.cashBep }]) +
     '<h3>Ratio analysis</h3>' + myTable(A, [{ l: 'Current ratio', f: (a, i) => bm.rows[i].cr, x: 1 }, { l: 'Quick ratio', f: a => a.cl + a.cmNext > 0 ? (a.ca - a.stock) / (a.cl + a.cmNext) : null, x: 1 }, { l: 'Debt-equity ratio (term debt ÷ net worth)', f: a => a.capital > 0 ? (a.tl + a.unsecured) / a.capital : null, x: 1 }, { l: 'TOL / TNW', f: (a, i) => bm.rows[i].tol, x: 1 }, { l: 'Interest coverage ratio', f: a => a.intTL + a.intOD > 0 ? a.pbdit / (a.intTL + a.intOD) : null, x: 1 }, { l: 'Fixed asset coverage (net fixed assets ÷ term loans)', f: a => a.tl > 0 ? a.fa / a.tl : null, x: 1 }, { l: 'DSCR', f: a => a.dscr, x: 1 }, { l: 'Gross profit to sales', f: a => a.revenue ? (a.revenue - a.cogs) / a.revenue * 100 : null, p: 1 }, { l: 'Net profit to sales', f: a => a.revenue ? a.np / a.revenue * 100 : null, p: 1 }, { l: 'Return on capital employed', f: a => a.capital + a.tl + a.unsecured > 0 ? (a.np + a.intTL + a.intOD) / (a.capital + a.tl + a.unsecured) * 100 : null, p: 1 }, { l: 'Debtor days', f: a => a.revenue ? a.debtors / a.revenue * 365 : null, d: 1 }, { l: 'Stock days', f: a => a.cogs > 0 ? a.stock / a.cogs * 365 : null, d: 1 }, { l: 'Creditor days', f: a => a.purchases ? a.creditors / a.purchases * 365 : null, d: 1 }]) +
     '<h3>Revenue and total cost</h3>' + svgBars(A.map(a => a.label), A.map(a => a.revenue), A.map(a => a.revenue + a.otherInc - a.np), 'Revenue', 'Total cost') + '<h3>Composition of cost - ' + B.Y[Math.min(1, B.Y.length - 1)].label + '</h3>' + svgSplit(top) +
     '<h3>Payback, NPV and IRR</h3>' + kv([['Investment considered', rs(cs.cost)], ['Payback period (net profit + depreciation)', cs.payback != null ? cs.payback.toFixed(2) + ' years' : 'not recovered within the projection period'], ['Net present value at ' + (cs.disc * 100) + '%', cs.npv != null ? rs(cs.npv) : '-'], ['Internal rate of return', cs.irr != null ? pc(cs.irr * 100) : '-']]) + '<p class="note">Cash flows are net profit plus depreciation and term-loan interest, with the written down value of fixed assets and net working capital taken as terminal value in the last year.</p>' +
     '<h3>Sensitivity and stress test</h3><table class="M"><tr><th style="text-align:left">Scenario</th><th>Minimum DSCR</th><th>Average DSCR</th><th>' + ieWord('Net profit') + ' - ' + st3[0].label + '</th><th>IRR</th><th>Break-even sales</th><th>Break-even %</th></tr>' + st3.map(s => '<tr><td>' + s.n + '</td><td class="n">' + x2(s.minDscr) + '</td><td class="n">' + x2(s.avgDscr) + '</td><td class="n">' + fmt(s.np) + '</td><td class="n">' + (s.irr == null ? '-' : pc(s.irr * 100)) + '</td><td class="n">' + (s.bep == null ? '-' : fmt(s.bep)) + '</td><td class="n">' + pc(s.bepPct) + '</td></tr>').join('') + '</table>' +
-    '<h3>Assumptions</h3>' + note('assump', 'pre') + '<h3>Monitoring and control</h3>' + note('ctrl') + '<h3>Conclusion</h3>' + note('concl'), 1);
+    noteH('Risks and mitigation', 'risks', 'pre') + '<h3>Assumptions</h3>' + note('assump', 'pre') + '<h3>Monitoring and control</h3>' + note('ctrl') + '<h3>Conclusion</h3>' + note('concl'), 1);
   return h;
 }
 ACT.setType = a => { const p = projDefaults(C()); if (a === 'new' || a === 'existing') { p.bizMode = a; p.scheme = 'general'; } else p.scheme = a; p.marginPct = ''; };
 ACT.setProj = a => { projDefaults(C()).bizMode = a; }; ACT.setFac = a => { projDefaults(C()).facility = a; };
+
+/* ---------- report wording, second part. It only reads figures, from a frozen copy; nothing here changes the client or the years ---------- */
+const roClone = o => o == null || typeof o !== 'object' ? (typeof o === 'function' ? undefined : o) : Array.isArray(o) ? o.map(roClone) : Object.keys(o).reduce((r, k) => { const v = roClone(o[k]); if (v !== undefined) r[k] = v; return r; }, {});
+const deepFreeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.values(o).forEach(deepFreeze); } return o; };
+const plural = (n, w, ws) => n + ' ' + (+n === 1 ? w : ws || (/(s|x|ch|sh)$/.test(w) ? w + 'es' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's'));
+const anA = w => (/^(?:[aeio]|u(?!ni|se|su)|llp\b|msme\b|ngo\b|hour|honest)/i.test(w) ? 'an ' : 'a ') + w;
+function constWord(c) { const s = statusOf(c), nm = c.name || ''; return s === 'partnership' ? (/\bLLP\b|limited liability partnership/i.test(nm) ? 'LLP' : 'partnership firm') : s === 'individual' ? 'individual' : s === 'aop' ? (/\btrust\b/i.test(nm) ? 'trust' : /\bsociety\b/i.test(nm) ? 'society' : 'association') : 'proprietorship concern'; }
+/* [word, takes a plural verb] for the people behind the unit */
+function whoWord(c) { const s = statusOf(c); return s === 'partnership' ? [constWord(c) === 'LLP' ? 'designated partners' : 'partners', true] : s === 'aop' ? ['office bearers', true] : s === 'individual' ? ['individual', false] : ['proprietor', false]; }
+/* NIC-2008: the activity is matched to the table by its wording; a weak match is never used on its own, the user picks */
+let NICX = null;
+const nicNorm = s => ' ' + String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+function nicIndex() { if (NICX) return NICX; const T = typeof NIC_TABLE !== 'undefined' ? NIC_TABLE : []; NICX = T.map(e => ({ kw: String(e[0]).split('|').map(nicNorm).filter(k => k.trim().length > 1), sec: e[1], div: e[2], code: e[3], desc: e[4], nat: e[5], verify: !!e[6] })); return NICX; }
+function nicOf(c) {
+  const X = nicIndex(), act = nicNorm(c.activity), nm = nicNorm(c.name), sc = []; let nat = ''; try { nat = natureOf(c); } catch (e) { }
+  const hit = (t, k) => t.indexOf(k) >= 0 || t.indexOf(k.replace(/ $/, 's ')) >= 0 || t.indexOf(k.replace(/s $/, ' ')) >= 0;
+  X.forEach(e => { let s = 0; e.kw.forEach(k => { const w = k.trim().split(' ').length; if (act.length > 2 && hit(act, k)) s = Math.max(s, 10 * w + k.length / 10); else if (nm.length > 2 && hit(nm, k)) s = Math.max(s, 3 * w + k.length / 20); }); if (s) sc.push([s + (e.nat === nat ? 1 : 0), e]); });
+  if (!sc.length && typeof Fuse !== 'undefined' && act.trim()) { const fz = new Fuse(X, { keys: ['kw', 'desc'], threshold: 0.3, includeScore: true, ignoreLocation: true }), agg = new Map(); act.trim().split(' ').filter(w => w.length > 3).forEach(w => fz.search(w).slice(0, 6).forEach(r => agg.set(r.item, (agg.get(r.item) || 0) + (1 - r.score) * 4))); agg.forEach((s, e) => sc.push([s, e])); }
+  sc.sort((a, b) => b[0] - a[0]); const seen = {}, top = sc.filter(x => !seen[x[1].code] && (seen[x[1].code] = 1)).slice(0, 4), ov = c.nicOv && X.find(e => e.code === c.nicOv), best = ov || (top[0] && top[0][1]);
+  if (!best) return { code: '', section: '', division: '', desc: '', score: 0, weak: true, picked: false, alts: [] };
+  return { code: best.code, section: best.sec, division: best.div, desc: best.desc, verify: best.verify, score: ov ? 99 : top[0][0], weak: !ov && top[0][0] < 10, picked: !!ov, alts: top.map(x => x[1]).filter(e => e.code !== best.code).slice(0, 3).map(e => ({ code: e.code, desc: e.desc })) };
+}
+/* the Karnataka district named in the address, if any */
+function kaOf(c) { const K = typeof KA_DISTRICTS !== 'undefined' ? KA_DISTRICTS : [], a = nicNorm(String(c.address || '').split(',').slice(-2).join(',')) /* the district is read only from the end of the address, so a road named after another town is not taken for it */; let best = null, pos = -1; if (a.trim().length < 3) return null; K.forEach(d => [d.n, d.n.replace(/ Urban$/, '')].concat(String(d.alt || '').split('|')).forEach(n => { const k = nicNorm(n); if (k.trim().length < 3) return; const p = a.lastIndexOf(k); if (p > pos) { pos = p; best = d; } })); return best; }
+const schemeW = c => { const k = c.dpr && c.dpr.schemeW; return k && typeof SCHEME_TEXT !== 'undefined' && SCHEME_TEXT[k] ? SCHEME_TEXT[k] : null; };
+function statutoryList(c, nic, ka) { const L = typeof STATUTORY !== 'undefined' ? STATUTORY : [], st = statusOf(c), nat = natureOf(c), food = /food|restaurant|hotel|bakery|dairy|sweet|catering|canteen|mess|flour|oil mill|rice mill|dal mill|kirana|grocery|provision|juice|tiffin|darshini/i.test((c.activity || '') + ' ' + ((getInd(c) || {}).id || '')), prof = st === 'individual' || /^(69|71|75|86)/.test(nic.division || '');
+  const on = { all: true, gst: true, trade: !prof && st !== 'aop', food, mfg: nat === 'M', power: nat === 'M', prof, shop: st !== 'aop' && !prof && nat !== 'M', pt: !!ka && st !== 'aop', aop: st === 'aop' };
+  return L.filter(x => on[x.when]).map(x => x.t + (x.when === 'power' ? ' (' + (ka ? ka.es : 'the local electricity supply company') + ')' : '')); }
+function moreDrafts(c, p, m0, ds0, A0, bm0, st0) {
+  const F = deepFreeze(roClone({ m: m0, ds: { avg: ds0.avg, min: ds0.min, n: ds0.rows.length }, A: A0, bm: { minCR: bm0.minCR, maxTol: bm0.maxTol }, st: st0, util: (c.dpr || {}).util || [], emp: (c.dpr || {}).emp || '', loans: c.loans || [] }));
+  const v = (k, arr) => wv(c, k, arr), nw = p.bizMode === 'new', nat = natureOf(c), T = nat === 'T', M = nat === 'M', act = c.activity || getInd(c).n, cw = constWord(c), W = whoWord(c), who = W[0], pl = W[1], nic = nicOf(c), ka = kaOf(c), A = F.A, a1 = A[Math.min(1, A.length - 1)], aL = A[A.length - 1], m = F.m, d = c.dpr || {};
+  const days = x => Math.round(x), sD = a1.cogs > 0 && a1.stock > 0 ? days(a1.stock / a1.cogs * 365) : 0, dD = a1.revenue > 0 && a1.debtors > 0 ? days(a1.debtors / a1.revenue * 365) : 0, cD = a1.purchases > 0 && a1.creditors > 0 ? days(a1.creditors / a1.purchases * 365) : 0, gm = a1.revenue > 0 && a1.cogs > 0 ? (a1.revenue - a1.cogs) / a1.revenue * 100 : null;
+  const nm = c.name || 'The unit', at = c.address ? ' at ' + c.address : '', aP = nat === 'A' ? 'formed to look after the common interests of its members' : actPhrase(act, nw);
+  /* introduction */
+  const nicS = nic.code && !nic.weak ? ' Under the National Industrial Classification (NIC-2008) the activity falls in Section ' + nic.section + ', Division ' + nic.division + ', code ' + nic.code + ': ' + String(nic.desc).replace(/\.+$/, '') + '.' : '';
+  const intro = v('in1', [nm + ' is ' + anA(cw) + ' ' + aP + at + '.', 'This report is prepared for ' + nm + ', ' + anA(cw) + ' ' + aP + at + '.', nm + (at ? ',' + at.replace(/^ at/, '') + ',' : '') + ' is ' + anA(cw) + ' ' + aP + '.']) + nicS + ' ' + (nw ? v('in2', ['The report sets out the cost of the project, how it is to be financed and the results expected from it.', 'It gives the cost of setting up the unit, the means of finance and the projected working results.']) : v('in2', ['The report sets out the present position of the unit, the finance asked for and the results expected in the coming years.', 'It gives the working of the unit as it stands, the finance now sought and the projected results.']));
+  /* economic environment: general wording without figures, then what the app knows about this unit */
+  const econA = v('ec1', ['Small businesses in India are steadily moving into the formal system through Udyam registration and GST, which makes it easier for them to deal with banks and larger buyers. Payments through UPI and bank transfers have become common even for small sales, and most small units buy and sell within their own district, so local supply chains matter more than distant markets.', 'Across the country small enterprises are registering under Udyam and GST and keeping proper bank records, which improves their access to bank credit. Digital payments are now accepted at most counters, and small units depend mainly on suppliers and customers close to them.']);
+  const where = ka ? 'The unit is in ' + ka.n + ' district' + (ka.nb && ka.nb.length ? ', with ' + ka.nb.slice(0, 3).join(ka.nb.length > 2 ? ', ' : ' and ').replace(/, ([^,]*)$/, ' and $1') + ' as neighbouring districts' : '') + ', which together form its natural market.' : 'The unit draws its customers and supplies mainly from the district in which it is located.';
+  const cyc = sD || dD ? ' On the projected figures for ' + a1.label + ', ' + [sD ? 'stock is held for about ' + plural(sD, 'day') : '', dD ? 'customers pay in about ' + plural(dD, 'day') : '', cD ? 'suppliers are paid in about ' + plural(cD, 'day') : ''].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1') + (sD + dD - cD > 0 ? ', so funds stay in the business for about ' + plural(sD + dD - cD, 'day') + ' before they come back as cash' : '') + '.' : '';
+  const econ = econA + '\n' + where + ' It is ' + (T ? 'a trading business' : M ? 'a manufacturing or processing unit' : nat === 'H' ? 'a business of service with sales' : nat === 'A' ? 'an association working for its members' : 'a service business') + '.' + cyc + (gm != null && (T || M) ? ' The gross margin works out to ' + pc(gm) + ' of sales.' : '');
+  /* scope */
+  const fx = m.cost.filter(x => x.type !== 'wc' && +x.amt > 0), big = fx.slice().sort((x, y) => y.amt - x.amt)[0], man = F.util.filter(r => /manpower/i.test(r.item || '') && String(r.amt == null ? '' : r.amt).trim()), emp = String(F.emp || '').trim();
+  const scope = (nat === 'A' ? 'The association maintains the common facilities and services for its members' : (nw ? 'The unit will be ' : 'The unit is ') + actPhrase(act, false)) + '.' + (fx.length && (nw || (p.cost && p.cost.length)) ? ' The fixed capital of the project covers ' + plural(fx.length, 'item') + (big ? ', the largest being ' + String(big.item).toLowerCase() + ' at ₹ ' + inr(big.amt) : '') + '.' : '') + (man.length ? ' Manpower: ' + man.map(r => String(r.item).replace(/^Manpower\s*-\s*/i, '') + ' ' + r.amt).join(', ') + '.' : emp ? ' The unit ' + (nw ? 'will employ ' : 'employs ') + (/^\d+$/.test(emp) ? plural(+emp, 'person') : emp) + '.' : '') + ' ' + ieWord('Turnover', c) + ' of ₹ ' + inr(a1.revenue) + ' is projected for ' + a1.label + '.';
+  /* statutory */
+  const sl = statutoryList(c, nic, ka), statutory = sl.length ? 'The registrations and clearances below apply to a unit of this kind, where the law requires them. Those not yet held will be obtained before the finance is availed.\n' + sl.map((x, i) => (i + 1) + '. ' + x).join('\n') : '';
+  /* implementation schedule: new unit only */
+  const mo = +p.morat || 0, schedule = !nw ? '' : ['Premises: taken on rent or made ready for the unit', M || nat === 'H' ? 'Machinery and equipment: orders placed after sanction, delivery and installation' : 'Furniture, fittings and equipment: purchase and installation', M ? 'Power connection: sanction of load by ' + (ka ? ka.es : 'the local electricity supply company') : 'Registrations and licences: applied for along with the above', M ? 'Trial run and first stock of inputs' : 'First stock and opening arrangements', 'Start of commercial operations' + (mo ? ': within ' + plural(mo, 'month') + ' of the first disbursement, in line with the moratorium asked for' : ': as soon as the above are in place; no moratorium is asked for')].map((x, i) => (i + 1) + '. ' + x).join('\n');
+  /* risks: the weak ratios first, then by nature of the business */
+  const rk = []; if (F.ds.n && F.ds.min < 1.5) rk.push(['Repayment capacity is thin in the weakest year (DSCR ' + x2(F.ds.min) + ')', 'instalments are matched to the cash accruals, and drawings will be kept low until the loan is repaid']);
+  if (F.bm.minCR != null && F.bm.minCR < 1.33) rk.push(['Liquidity is tight (current ratio ' + x2(F.bm.minCR) + ' in the weakest year)', 'profit will be retained in the business and receivables collected on time']);
+  if (isFinite(F.bm.maxTol) && F.bm.maxTol > 3) rk.push(['Dependence on outside funds is high (TOL / TNW ' + x2(F.bm.maxTol) + ')', 'profit will be ploughed back and no borrowing will be taken outside the bank']);
+  const pool = (T ? [['Purchase prices may rise faster than selling prices', 'goods are bought from more than one supplier and selling prices are revised promptly'], ['Stock may become slow-moving or damaged', 'stock is reviewed every month and slow items are cleared'], ['Credit given to customers may not be collected in time', 'credit is limited to known customers and followed up regularly']]
+    : M ? [['Supply of inputs or power may be interrupted', 'a working stock of key inputs is kept and more than one supplier is used'], ['Machinery may break down', 'regular maintenance is carried out and service support is arranged with the supplier'], ['Rejections and wastage may eat into the margin', 'work is supervised at each stage and checked before despatch']]
+    : nat === 'A' ? [['Contributions from members may be delayed', 'dues are billed on fixed dates and followed up by the office bearers'], ['Maintenance costs may rise faster than contributions', 'the budget is reviewed every year and contributions are revised by the general body'], ['Major repairs may fall due together', 'a reserve is built up every year for such repairs']]
+    : [['Skilled staff may leave', 'more than one person is trained for each job'], ['The unit may depend on a few customers', 'the customer base is widened steadily in the area served'], ['Bills may be collected late', 'bills are raised promptly and followed up regularly']])
+    .concat([['Demand may fall for a time', 'fixed costs are kept low' + (a1.bep != null && a1.revenue > 0 && a1.bep / a1.revenue < 0.7 ? ', and the unit breaks even at ' + pc(a1.bep / a1.revenue * 100) + ' of projected sales' : '')], ['Interest rates may rise', F.st.length ? 'the stress test in this report shows the position with interest higher by 1%' : 'the loan is repaid in fixed instalments and no further borrowing is planned']]);
+  const risks = rk.slice(0, 3).concat(wpick(c, 'rk', pool, 4)).slice(0, 4).map((x, i) => (i + 1) + '. ' + x[0] + '. Mitigation: ' + x[1] + '.').join('\n');
+  /* notes on the finance */
+  const Fx = sum(m.cost.filter(x => x.type !== 'wc').map(x => +x.amt || 0)), Wc = sum(m.cost.filter(x => x.type === 'wc').map(x => +x.amt || 0)), tl0 = F.loans.find(l => l.kind !== 'OD'), sw = schemeW(c), fn = [];
+  if (m.total > 0 && (Fx > 0 || Wc > 0)) fn.push('Of the project cost of ₹ ' + inr(m.total) + ', ' + [Fx > 0 ? '₹ ' + inr(Fx) + ' is fixed capital' : '', Wc > 0 ? '₹ ' + inr(Wc) + ' is working capital' : ''].filter(Boolean).join(' and ') + '.');
+  if (m.mF != null) fn.push('Margin is taken at ' + m.mF + '% on fixed capital' + (Wc > 0 ? ' and ' + m.mW + '% on working capital' : '') + '; the ' + who + (pl ? ' bring' : ' brings') + ' in ₹ ' + inr(m.own) + '.');
+  if (m.tl > 0) fn.push('Term loan of ₹ ' + inr(m.tl) + (tl0 ? ' at ' + tl0.rate + '% a year, repayable in ' + plural(+tl0.months, 'month') + (+tl0.morat ? ' after a moratorium of ' + plural(+tl0.morat, 'month') : '') : '') + '.');
+  if (m.wcl > 0) fn.push('Working capital limit (CC / OD) of ₹ ' + inr(m.wcl) + (p.wcRate ? ' at ' + p.wcRate + '% a year' : '') + ', to be renewed every year.');
+  if (sD + dD - cD > 0) fn.push('The operating cycle is about ' + plural(sD + dD - cD, 'day') + '.');
+  if (m.tl > 0 || m.wcl > 0) fn.push('Primary security: ' + [m.tl > 0 ? 'the assets created out of the term loan' : '', m.wcl > 0 ? 'stock and receivables of the unit' : ''].filter(Boolean).join(', and ') + '.');
+  if (p.scheme === 'cgtmse') fn.push('The facility is proposed to be covered under the credit guarantee scheme (CGTMSE), so no collateral security is offered.');
+  if (String(d.collateral || '').trim()) fn.push('Collateral security offered: ' + String(d.collateral).trim() + '.');
+  if (m.subsidy) fn.push('Margin money subsidy of ₹ ' + inr(m.subsidy) + ' is considered under the scheme and is kept apart until it is adjusted against the loan.');
+  if (sw) fn.push('The proposal is put up under ' + sw.n + '. ' + sw.purpose);
+  const finnote = fn.join('\n');
+  /* commentary on the CMA forms */
+  const a0 = A[0], gap = a => a.ca - (a.creditors + a.otherCL + a.cmNext), nwc = a => a.ca - a.cl - a.cmNext, mp2 = a => Math.max(0, Math.min(gap(a) - 0.25 * a.ca, gap(a) - nwc(a))), base = F.st[0], worst = F.st.slice(1).filter(s => s.minDscr != null && isFinite(s.minDscr)).sort((x, y) => x.minDscr - y.minDscr)[0];
+  const stS = worst && F.ds.n ? 'In the stress test the weakest case is "' + worst.n.toLowerCase() + '", where the minimum DSCR is ' + x2(worst.minDscr) + (base ? ' against ' + x2(base.minDscr) + ' in the base case' : '') + (worst.minDscr >= 1 ? '; the instalments are still covered.' : '; the unit is sensitive on this point, which will be watched closely.') : '';
+  const cm = [ieWord('Turnover', c) + ' moves from ₹ ' + inr(a0.revenue) + ' in ' + a0.label + ' to ₹ ' + inr(aL.revenue) + ' in ' + aL.label + ', and ' + ieWord('net profit', c) + ' from ₹ ' + inr(a0.np) + ' to ₹ ' + inr(aL.np) + '.'];
+  if (aL.ca > 0) cm.push('Net working capital is ₹ ' + inr(nwc(a0)) + ' in ' + a0.label + ' and ₹ ' + inr(nwc(aL)) + ' in ' + aL.label + (nwc(aL) >= nwc(a0) ? ', showing that long-term funds in the business are growing.' : '; the fall needs to be made good from retained profit.'));
+  if (a1.ca > 0 && (a1.od > 0 || m.wcl > 0)) cm.push('For ' + a1.label + ' the maximum permissible bank finance under the second method of lending works out to ₹ ' + inr(mp2(a1)) + ', and the eligible finance under the turnover method to ₹ ' + inr(0.2 * a1.revenue) + ', against working capital borrowings of ₹ ' + inr(a1.od) + (a1.od > Math.max(mp2(a1), 0.2 * a1.revenue) + 0.5 ? ', which is above both; the limit or the margin needs a second look.' : a1.od <= mp2(a1) + 0.5 ? ', which is within the second method.' : ', which is within the turnover method.'));
+  const rw2 = ratioWord(c, bm0); if (rw2) cm.push(rw2); if (stS) cm.push(stS);
+  const cmanote = cm.join(' ');
+  /* additions to the conclusion */
+  const empS = emp ? ' The unit ' + (nw ? 'will provide' : 'provides') + ' employment to ' + (/^\d+$/.test(emp) ? plural(+emp, 'person') : emp) + '.' : '';
+  return { intro, econ, scope, statutory, schedule, risks, finnote, cmanote, conclAdd: (stS ? ' ' + stS : '') + empS, nic, ka, verify: sw ? sw.verify || [] : [] };
+}
+function dprDrafts(c) { projDefaults(c); return drafts(c, meansOfFinance(c, B), cashSeries(c, B), dscrSet(B), allAgg()); }
+/* Regenerate wording: only the notes the user has not edited are worded afresh */
+ACT.regenWords = () => { const c = C(), nt = c.dpr.notes || (c.dpr.notes = {}); let D0 = {}; try { D0 = dprDrafts(c); } catch (e) { } Object.keys(nt).forEach(k => { if (D0[k] != null && String(nt[k]).trim() === String(D0[k]).trim()) delete nt[k]; }); const d = coverSet(c); d.wordSeed = (Math.imul(wordSeed(c), 1664525) + 1013904223) >>> 0 || 1; const kept = Object.keys(nt).filter(k => typeof D0[k] === 'string').length; UI.msg = 'Wording regenerated.' + (kept ? ' ' + plural(kept, 'note') + ' edited by you ' + (kept === 1 ? 'was' : 'were') + ' left as typed.' : ''); };
+ACT.nicPick = v => { const c = C(); if (v) c.nicOv = v; else delete c.nicOv; };
+ACT.pdfDpr = () => { const c = C(); if (!exportOK()) return; if (!hasProj()) { UI.msg = 'Add Provisional and Projected years first; the Project report is made from them.'; return; } pdfFrom(vDpr(c), 'Project_Report'); };
+ACT.pdfCma = () => { const c = C(); if (!exportOK()) return; if (!hasProj()) { UI.msg = 'Add Provisional and Projected years first; the CMA data is made from them.'; return; } const k = UI.cma; UI.cma = 'all'; let h = ''; try { h = vCma(c); } finally { UI.cma = k; } pdfFrom(h, 'CMA_Data'); };
+const repBtns = () => '<button class="btn" data-act="regenWords" title="Words the report afresh; notes you have edited are left as typed">Regenerate wording</button> <button class="btn" data-act="pdfDpr">Export Project Report PDF</button> <button class="btn" data-act="pdfCma">Export CMA Data PDF</button>';
+ACT.optUndo = () => { const c = C(), o = c.optLog; if (!o || !o.undo) return; optRestore(c, o.undo); c.optLog = null; UI.msg = 'The optimisation is undone; the estimates are as they were before it.'; };
 
 </script>
 <script>/* Fin Desk Excel export: black-and-white workbook with live formulas (ExcelJS) */

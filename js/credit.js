@@ -72,32 +72,46 @@ function bankReady(c, B) { const bm = bankMetrics(c, B), ds = dscrSet(B), m = me
   if (c.mode === 'synth' || /estimat/i.test(c.baseKind || '')) add(null, 'Base year figures are estimates', 'A bank compares the past years with the returns filed (income-tax return, GST returns) and the bank statements. Make sure the base year agrees with them, or replace it with the actual figures under Books.');
   add(null, 'Papers usually asked for', 'KYC of the applicant, Udyam registration, GST returns, income-tax returns with statements for the last 2 to 3 years, bank statements for 6 to 12 months, statements of running loans, quotations for what is to be bought and details of the security offered.');
   return rows; }
+/* Optimise for bank norms. Only the estimates for projected years are moved (growth by not more than 3 points, expense rise by not more than 2 points, gross margin within the industry band, drawings,
+   and the period of a loan that is proposed, never one already running); actual figures are never touched. Each step is tried on its own and kept
+   only if it brings the norms nearer without adding a new point in Bank check and with every Balance Sheet still tallying. Everything can be undone. */
 function optimize(c) {
-  const A = c.assum, ind = getInd(c), B0 = buildYears(c), r0 = B0.Y[0].r, m0 = bankMetrics(c, B0);
+  const A = c.assum, ind = getInd(c), B0 = buildYears(c), r0 = B0.Y[0].r, isNewLoan = l => l.kind !== 'OD' && (/^sch/.test(l.id || '') || (+l.fromYear || 0) >= 1) && (+l.months || 0) > 0;
+  const undo = { g: A.g, expG: A.expG, drawPct: A.drawPct, gp: A.gp, months: c.loans.map(l => [l.id, l.months]) };
   const eff = { g: +A.g || 0, expG: +A.expG || 0, drawPct: blank(A.drawPct) ? R((r0.np > 0 ? Math.min(.95, r0.draw / r0.np) : .6) * 100) : +A.drawPct, gp: blank(A.gp) ? (r0.sales ? r2(r0.gp / r0.sales * 100) : null) : +A.gp };
-  const before = Object.assign({}, eff, { months: c.loans.map(l => +l.months || 0) }), hasGP = eff.gp != null && !isIE(c), gpMax = hasGP ? Math.max(eff.gp, Math.min(ind.gr[1] || eff.gp + 3, eff.gp + 3)) : 0;
-  const met = m => ({ d: m.minDscr == null || m.minDscr >= 1.5, c: m.minCR == null || m.minCR >= 1.33, t: m.maxTol <= 3 });
-  const set = () => { A.g = eff.g; A.expG = eff.expG; A.drawPct = eff.drawPct; if (hasGP) A.gp = eff.gp; };
-  let m = m0, it = 0;
+  const before = Object.assign({}, eff, { months: c.loans.map(l => +l.months || 0) }), hasGP = eff.gp != null && !isIE(c), gpMax = hasGP ? Math.max(eff.gp, Math.min(ind.gr[1] || eff.gp + 3, eff.gp + 3)) : 0, canDraw = natureOf(c) !== 'A';
+  const read = () => { const Bn = buildYears(c), m = bankMetrics(c, Bn), ds = dscrSet(Bn); let pts = 0; try { pts = bankCheck(c, Bn).items.filter(i => i.sev === 'err' || i.sev === 'warn').length; } catch (e) { } return { minDscr: ds.rows.length ? ds.min : null, avgDscr: ds.rows.length ? ds.avg : null, minCR: m.minCR, maxTol: m.maxTol, pts, tally: Bn.Y.every(y => Math.abs(y.r.diff) < 0.5) }; };
+  const met = m => ({ d: m.minDscr == null || m.minDscr >= 1.25, a: m.avgDscr == null || m.avgDscr >= 1.5, c: m.minCR == null || m.minCR >= 1.33, t: isFinite(m.maxTol) && m.maxTol <= 3 });
+  const gapOf = m => (m.minDscr == null ? 0 : Math.max(0, 1.25 - m.minDscr) / 1.25) + (m.avgDscr == null ? 0 : Math.max(0, 1.5 - m.avgDscr) / 1.5) + (m.minCR == null ? 0 : Math.max(0, 1.33 - m.minCR) / 1.33) + (!isFinite(m.maxTol) ? 5 : Math.max(0, m.maxTol - 3) / 3);
+  const push = () => { A.g = eff.g; A.expG = eff.expG; if (canDraw) A.drawPct = eff.drawPct; if (hasGP) A.gp = eff.gp; };
+  /* each lever: [try it, take it back] */
   const lev = [
-    () => { const l = c.loans.find(l => l.kind !== 'OD' && (+l.months || 0) < 84 && (+l.months || 0) > 0); if (l) { l.months = Math.min(84, +l.months + 12); return 1; } },
-    () => { if (eff.expG > 3) { eff.expG = Math.max(3, r2(eff.expG - 0.5)); return 1; } },
-    () => { if (hasGP && eff.gp < gpMax) { eff.gp = Math.min(gpMax, r2(eff.gp + 0.25)); return 1; } },
-    () => { if (eff.g < 15) { eff.g = r2(eff.g + 0.5); return 1; } }
-  ];
-  while (it++ < 120) {
-    const ok = met(m); if (ok.d && ok.c && ok.t) break; let moved = 0;
-    if ((!ok.c || !ok.t) && eff.drawPct > 20) { eff.drawPct = Math.max(20, eff.drawPct - 5); moved = 1; }
-    for (let j = 0; j < lev.length && !moved; j++) moved = lev[(it - 1 + j) % lev.length]() || 0;
-    if (!moved) break; set(); m = bankMetrics(c, buildYears(c));
+    canDraw ? [() => { if (eff.drawPct > 20) { eff.drawPct = Math.max(20, eff.drawPct - 5); return 1; } }, () => { eff.drawPct += 5; }] : null,
+    [() => { const l = c.loans.find(l => isNewLoan(l) && +l.months < 84); if (l) { l._was = l.months; l.months = Math.min(84, +l.months + 12); return 1; } }, () => { const l = c.loans.find(l => l._was != null); if (l) { l.months = l._was; } }],
+    [() => { if (eff.expG > Math.max(3, before.expG - 2)) { eff._e = eff.expG; eff.expG = Math.max(3, before.expG - 2, r2(eff.expG - 0.5)); return 1; } }, () => { eff.expG = eff._e; }],
+    [() => { if (hasGP && eff.gp < gpMax) { eff._p = eff.gp; eff.gp = Math.min(gpMax, r2(eff.gp + 0.25)); return 1; } }, () => { eff.gp = eff._p; }],
+    [() => { if (eff.g < Math.min(15, before.g + 3)) { eff._g = eff.g; eff.g = r2(eff.g + 0.5); return 1; } }, () => { eff.g = eff._g; }]
+  ].filter(Boolean);
+  const m0 = read(); let m = m0, it = 0; const dead = new Set();
+  while (it++ < 80 && gapOf(m) > 1e-9 && dead.size < lev.length) {
+    let done = false;
+    for (let j = 0; j < lev.length && !done; j++) { if (dead.has(j)) continue; if (!lev[j][0]()) { dead.add(j); continue; } push(); const t = read();
+      if (t.tally && t.pts <= m.pts && gapOf(t) < gapOf(m) - 0.002) { m = t; done = true; c.loans.forEach(l => { delete l._was; }); } else { lev[j][1](); c.loans.forEach(l => { delete l._was; }); push(); dead.add(j); } }
   }
+  c.loans.forEach(l => { delete l._was; }); delete eff._e; delete eff._p; delete eff._g;
   const diffs = [], d = (what, a, b, u) => { if (a !== b) diffs.push({ what, from: a + u, to: b + u }); };
-  d('Sales growth per year', before.g, eff.g, '%'); d('Expense inflation per year', before.expG, eff.expG, '%'); d('Drawings as % of profit', before.drawPct, eff.drawPct, '%'); if (hasGP) d('Gross profit margin', before.gp, eff.gp, '%');
+  d('Sales growth per year', before.g, eff.g, '%'); d('Expense inflation per year', before.expG, eff.expG, '%'); if (canDraw) d('Drawings as % of profit', before.drawPct, eff.drawPct, '%'); if (hasGP) d('Gross profit margin', before.gp, eff.gp, '%');
   c.loans.forEach((l, i) => d('Repayment period - ' + l.name, before.months[i], +l.months || 0, ' months'));
-  if (!diffs.length) { A.g = before.g; }
-  c.optLog = { diffs, before: { minDscr: m0.minDscr, minCR: m0.minCR, maxTol: m0.maxTol }, after: { minDscr: m.minDscr, minCR: m.minCR, maxTol: m.maxTol }, met: met(m) };
+  if (!diffs.length) optRestore(c, undo); /* nothing helped: every estimate is left exactly as it was */
+  /* what is still short, and what would set it right; nothing here is applied */
+  const ok = met(m), todo = [], Bn = buildYears(c), ag = Bn.Y.map((y, i) => agg(Bn, i));
+  if (!ok.t) { const k = Math.max.apply(null, ag.map(a => (a.liab - a.capital) / 3 - a.capital)); todo.push(isFinite(k) && k > 0 ? 'TOL / TNW: capital of about ₹ ' + inr(Math.ceil(k / 1000) * 1000) + ' more in the business (brought in, or profit left in it) brings it to 3.0.' : 'TOL / TNW: more capital is needed in the business.'); }
+  if (!ok.c) { const k = Math.max.apply(null, ag.map(a => 1.33 * (a.cl + a.cmNext) - a.ca)); if (k > 0) todo.push('Current ratio: long-term funds of about ₹ ' + inr(Math.ceil(k / 1000) * 1000) + ' more (capital or a longer loan in place of short-term dues) bring it to 1.33.'); }
+  if (!ok.d || !ok.a) todo.push('DSCR: a smaller loan, a longer repayment period, a moratorium or more margin from the promoter is needed; the estimates alone do not carry the instalments.');
+  c.optLog = { diffs, before: { minDscr: m0.minDscr, avgDscr: m0.avgDscr, minCR: m0.minCR, maxTol: m0.maxTol }, after: { minDscr: m.minDscr, avgDscr: m.avgDscr, minCR: m.minCR, maxTol: m.maxTol }, met: ok, todo, undo: diffs.length ? undo : null };
   return c.optLog;
 }
+function optRestore(c, u) { const A = c.assum; ['g', 'expG', 'drawPct', 'gp'].forEach(k => { if (u[k] === undefined) delete A[k]; else A[k] = u[k]; }); (u.months || []).forEach(x => { const l = c.loans.find(q => q.id === x[0]); if (l) { if (x[1] === undefined) delete l.months; else l.months = x[1]; } }); }
 function cashSeries(c, B) { // project cash flows for payback / NPV / IRR
   const p = projDefaults(c), m = meansOfFinance(c, B), from = p.bizMode === 'new' || B.Y[0].synth ? 0 : Math.min(1, B.Y.length - 1), yrs = [];
   for (let i = from; i < B.Y.length; i++) yrs.push(agg(B, i));
