@@ -307,10 +307,423 @@ function coverArtGrowth(seed, colour, info) {
   if (info) info.desc = h.name + ' · ' + place + ' · ' + ground + ' ground' + (accent !== 'none' ? ' · ' + accent : '');
   return '<svg class="cvart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" preserveAspectRatio="none" aria-hidden="true"><defs>' + defs + '</defs><g clip-path="url(#pg' + uid + ')">' + art + '</g></svg>';
 }
+function coverArtContour(seed, colour, info) {
+  const mk = s => { let q = (s >>> 0) || 1; const r = () => { q = (q + 0x6D2B79F5) >>> 0; let t = q; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const rand = (a, b) => a + r() * (b - a); return { r, rand, ri: (a, b) => Math.floor(rand(a, b + 1)), pick: a => a[Math.floor(r() * a.length)], ch: p => r() < p, seedlet: () => Math.floor(r() * 4294967295) + 1 }; };
+  const H = mk((seed >>> 0) ^ 0x7E4B29D1), TAU = Math.PI * 2, f1 = v => (Math.round(v * 10) / 10).toString(), f2 = v => (+v).toFixed(2), uid = 'cc' + (seed >>> 0) + (colour ? 'c' : 'k');
+  /* palette drawn identically in both modes */
+  const hu = H.rand(0, 360), hs = H.pick([0, 28, -28, 155, 180, 205]), s1 = H.ri(36, 68), l1 = H.ri(18, 30), s2 = H.ri(55, 84), l2 = H.ri(38, 49), st = H.ri(30, 56), lt = H.ri(93, 96);
+  const h2 = (hu + hs + 360) % 360;
+  const C = colour ? { c: `hsl(${f1(hu)},${s1}%,${l1}%)`, a: `hsl(${f1(h2)},${s2}%,${l2}%)`, t: `hsl(${f1(hu)},${st}%,${lt}%)` } : { c: '#000', a: '#000', t: 'none' };
+  const L = (role, w, op) => `fill="none" stroke="${C[role]}" stroke-width="${f2(colour ? w * 1.1 : w)}" stroke-opacity="${f2(Math.min(1, op * 1.2))}"`;
+  const F = (role, op = 1) => `fill="${C[role]}" fill-opacity="${f2(op)}"`;
+  const poly = (pts, at, closed) => `<${closed ? 'polygon' : 'polyline'} points="${pts.map(p => f1(p[0]) + ',' + f1(p[1])).join(' ')}" ${at}/>`;
+  const seg = (a, b, at) => `<line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(b[0])}" y2="${f1(b[1])}" ${at}/>`;
+
+  /* zones: u runs along the zone, v runs inwards from the page edge */
+  const Z = {
+    top: w => ({ len: 595, wid: w, M: (u, v) => [u, v], box: [0, 0, 595, w] }),
+    bottom: w => ({ len: 595, wid: w, M: (u, v) => [u, 842 - v], box: [0, 842 - w, 595, w] }),
+    left: w => ({ len: 842, wid: w, M: (u, v) => [v, u], box: [0, 0, w, 842] }),
+    right: w => ({ len: 842, wid: w, M: (u, v) => [595 - v, u], box: [595 - w, 0, w, 842] }),
+    tl: w => ({ len: w, wid: w, M: (u, v) => [u, v], box: [0, 0, w, w], corner: 1 }),
+    tr: w => ({ len: w, wid: w, M: (u, v) => [595 - u, v], box: [595 - w, 0, w, w], corner: 1 }),
+    bl: w => ({ len: w, wid: w, M: (u, v) => [u, 842 - v], box: [0, 842 - w, w, w], corner: 1 }),
+    br: w => ({ len: w, wid: w, M: (u, v) => [595 - u, 842 - v], box: [595 - w, 842 - w, w, w], corner: 1 })
+  };
+
+  /* 6 cartographic engines */
+  const MOT = {
+    /* 1. Topographic elevation contours via fast marching squares on multi-peak Gaussian terrain */
+    contours(R, z) {
+      const np = R.ri(3, 6), peaks = [];
+      for (let i = 0; i < np; i++) peaks.push({ u: z.len * R.rand(0.08, 0.92), v: z.wid * R.rand(0.12, 0.85), s: Math.min(z.len, z.wid) * R.rand(0.32, 0.85), a: R.rand(0.6, 1.2) * (i === 0 ? 1 : R.ch(0.75) ? 1 : -0.6) });
+      const nx = z.corner ? 24 : Math.max(24, Math.min(54, Math.round(z.len / 13))), ny = z.corner ? 24 : Math.max(12, Math.min(24, Math.round(z.wid / 8)));
+      const du = z.len / nx, dv = z.wid / ny, G = [];
+      let lo = 1e9, hi = -1e9;
+      for (let j = 0; j <= ny; j++) {
+        const row = [];
+        for (let i = 0; i <= nx; i++) {
+          const u = i * du, v = j * dv; let val = 0;
+          for (let p = 0; p < np; p++) { const pk = peaks[p], d2 = (u - pk.u) ** 2 + (v - pk.v) ** 2; val += pk.a * Math.exp(-d2 / (2 * pk.s * pk.s)); }
+          row.push(val); if (val < lo) lo = val; if (val > hi) hi = val;
+        }
+        G.push(row);
+      }
+      const levels = R.ri(7, 13), idxEv = R.ri(3, 4); let o = '';
+      for (let lv = 1; lv < levels; lv++) {
+        const th = lo + (hi - lo) * lv / levels; let d = '';
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+          const v0 = G[j][i], v1 = G[j][i + 1], v2 = G[j + 1][i + 1], v3 = G[j + 1][i];
+          const pts = [];
+          const interp = (a, b, ua, va, ub, vb) => { if ((a < th) !== (b < th)) { const t = (th - a) / (b - a); pts.push(z.M(ua + t * (ub - ua), va + t * (vb - va))); } };
+          const u0 = i * du, u1 = (i + 1) * du, y0 = j * dv, y1 = (j + 1) * dv;
+          interp(v0, v1, u0, y0, u1, y0); interp(v1, v2, u1, y0, u1, y1); interp(v2, v3, u1, y1, u0, y1); interp(v3, v0, u0, y1, u0, y0);
+          if (pts.length === 2) d += `M${f1(pts[0][0])} ${f1(pts[0][1])}L${f1(pts[1][0])} ${f1(pts[1][1])}`;
+          else if (pts.length === 4) d += `M${f1(pts[0][0])} ${f1(pts[0][1])}L${f1(pts[1][0])} ${f1(pts[1][1])}M${f1(pts[2][0])} ${f1(pts[2][1])}L${f1(pts[3][0])} ${f1(pts[3][1])}`;
+        }
+        if (d) o += `<path d="${d}" ${lv % idxEv === 0 ? L('a', 1.0, 0.85) : L('c', 0.48, 0.52)}/>`;
+      }
+      /* spot elevation crosshairs on top peaks */
+      peaks.slice(0, 2).forEach(pk => { const p = z.M(pk.u, pk.v); o += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="2.2" ${F('a', 0.85)}/>` + seg([p[0] - 5, p[1]], [p[0] + 5, p[1]], L('a', 0.6, 0.8)) + seg([p[0], p[1] - 5], [p[0], p[1] + 5], L('a', 0.6, 0.8)); });
+      return o;
+    },
+    /* 2. Celestial astrolabe rings & degree bearings */
+    astrolabe(R, z) {
+      const cu = z.corner ? z.wid * R.rand(0.05, 0.25) : z.len * R.rand(0.22, 0.78);
+      const cv = z.corner ? z.wid * R.rand(0.05, 0.25) : z.wid * R.rand(-0.2, 0.35);
+      const maxR = z.corner ? z.wid * R.rand(0.95, 1.3) : Math.max(z.wid * 1.45, z.len * 0.34);
+      const rings = R.ri(6, 11), spokes = R.pick([12, 16, 24, 36]); let o = '';
+      for (let i = 1; i <= rings; i++) {
+        const r = maxR * i / rings, p = [];
+        for (let k = 0; k <= 120; k++) { const a = k / 120 * TAU; p.push(z.M(cu + r * Math.cos(a), cv + r * Math.sin(a))); }
+        o += poly(p, i % 3 === 0 ? L('a', 0.95, 0.85) : L('c', 0.45, 0.52), 1);
+        if (i === rings - 1) {
+          for (let t = 0; t < 72; t++) { const a = t / 72 * TAU, tl = t % 6 === 0 ? 7 : 3; o += seg(z.M(cu + (r - tl) * Math.cos(a), cv + (r - tl) * Math.sin(a)), z.M(cu + r * Math.cos(a), cv + r * Math.sin(a)), L('c', 0.5, 0.65)); }
+        }
+      }
+      for (let s = 0; s < spokes; s++) { const a = s / spokes * TAU; o += seg(z.M(cu + maxR * 0.12 * Math.cos(a), cv + maxR * 0.12 * Math.sin(a)), z.M(cu + maxR * Math.cos(a), cv + maxR * Math.sin(a)), L(s % 3 === 0 ? 'a' : 'c', s % 3 === 0 ? 0.65 : 0.35, 0.45)); }
+      return o;
+    },
+    /* 3. Triangulated geodesic survey mesh */
+    geodesic(R, z) {
+      const cols = z.corner ? R.ri(5, 7) : Math.max(6, Math.round(z.len / R.rand(32, 52))), rows = z.corner ? cols : Math.max(3, Math.round(z.wid / R.rand(24, 38)));
+      const du = z.len / cols, dv = z.wid / rows, pts = [];
+      for (let r = 0; r <= rows; r++) {
+        const row = [];
+        for (let c = 0; c <= cols; c++) {
+          const ju = (c === 0 || c === cols) ? 0 : R.rand(-0.32, 0.32) * du, jv = (r === 0 || r === rows) ? 0 : R.rand(-0.32, 0.32) * dv;
+          row.push(z.M(c * du + ju, r * dv + jv));
+        }
+        pts.push(row);
+      }
+      let o = '';
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const p0 = pts[r][c], p1 = pts[r][c + 1], p2 = pts[r + 1][c + 1], p3 = pts[r + 1][c], flip = (r + c) % 2 === 0;
+        const t1 = flip ? [p0, p1, p2] : [p0, p1, p3], t2 = flip ? [p0, p2, p3] : [p1, p2, p3];
+        if (R.ch(0.16)) o += poly(t1, F('a', colour ? 0.12 : 0.08), 1);
+        o += poly(t1, L('c', 0.45, 0.52), 1) + poly(t2, L('c', 0.45, 0.52), 1);
+      }
+      /* highlight one survey traverse chain */
+      const chain = []; let rr = Math.floor(rows / 2);
+      for (let c = 0; c <= cols; c++) { chain.push(pts[rr][c]); rr = Math.max(0, Math.min(rows, rr + R.ri(-1, 1))); }
+      o += poly(chain, L('a', 1.25, 0.9));
+      chain.forEach(p => { o += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="2.3" ${F('a', 0.95)}/>`; });
+      return o;
+    },
+    /* 4. Topographic relief horizons (ridgelines) */
+    terraces(R, z) {
+      const lines = Math.max(7, Math.round(z.wid / R.rand(7, 11))), w1 = R.rand(1.5, 3.8), p1 = R.rand(0, TAU), w2 = R.rand(4, 9), p2 = R.rand(0, TAU), pkU = z.len * R.rand(0.25, 0.75), pkW = z.len * R.rand(0.14, 0.3), ev = R.ri(3, 5);
+      let o = '';
+      for (let i = 0; i < lines; i++) {
+        const base = z.wid * (0.12 + 0.78 * i / lines), amp = z.wid * 0.2 * (1 - 0.45 * i / lines), p = [];
+        for (let u = -4; u <= z.len + 4; u += 4) {
+          const x = u / z.len, env = Math.exp(-(((u - pkU) / pkW) ** 2));
+          const h = amp * (0.35 + 0.65 * env) * (0.55 + 0.3 * Math.sin(TAU * w1 * x + p1 + i * 0.25) + 0.15 * Math.sin(TAU * w2 * x + p2 - i * 0.35));
+          p.push(z.M(u, base - h));
+        }
+        o += poly(p, i % ev === 0 ? L('a', 1.0, 0.88) : L('c', 0.5, 0.38 + 0.38 * i / lines));
+      }
+      return o;
+    },
+    /* 5. Curved stereographic map meridians & parallels */
+    meridians(R, z) {
+      const mCnt = R.ri(9, 17), pCnt = R.ri(5, 9), curve = z.wid * R.rand(0.18, 0.42), ev = R.ri(3, 5);
+      let o = '';
+      for (let i = 0; i <= mCnt; i++) {
+        const u0 = z.len * i / mCnt, bow = (i / mCnt - 0.5) * z.len * 0.28, p = [];
+        for (let k = 0; k <= 24; k++) { const t = k / 24; p.push(z.M(u0 + bow * Math.sin(Math.PI * t), z.wid * t)); }
+        o += poly(p, i % ev === 0 ? L('a', 0.85, 0.8) : L('c', 0.45, 0.5));
+      }
+      for (let j = 1; j < pCnt; j++) {
+        const v0 = z.wid * j / pCnt, p = [];
+        for (let k = 0; k <= 40; k++) { const t = k / 40; p.push(z.M(z.len * t, v0 + curve * (t - 0.5) ** 2 * 4 * (j / pCnt - 0.5))); }
+        o += poly(p, j === Math.floor(pCnt / 2) ? L('a', 0.9, 0.85) : L('c', 0.45, 0.5));
+      }
+      return o;
+    },
+    /* 6. Vernier survey diamond & crosshair lattice */
+    lattice(R, z) {
+      const sp = R.rand(18, 30), diag = R.ch(0.65); let o = '';
+      for (let u = sp / 2; u < z.len; u += sp) for (let v = sp / 2; v < z.wid; v += sp) {
+        const p = z.M(u, v), s = sp * 0.34;
+        if (diag) {
+          o += poly([z.M(u, v - s), z.M(u + s, v), z.M(u, v + s), z.M(u - s, v)], L('c', 0.45, 0.52), 1);
+          if ((Math.round(u / sp) + Math.round(v / sp)) % 3 === 0) o += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="1.8" ${F('a', 0.85)}/>`;
+        } else {
+          o += seg(z.M(u - s * 0.7, v), z.M(u + s * 0.7, v), L('c', 0.5, 0.6)) + seg(z.M(u, v - s * 0.7), z.M(u, v + s * 0.7), L('c', 0.5, 0.6));
+          if ((Math.round(u / sp) + Math.round(v / sp)) % 4 === 0) o += `<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${f1(s * 0.55)}" ${L('a', 0.7, 0.8)}/>`;
+        }
+      }
+      return o;
+    }
+  };
+
+  const KINDS = Object.keys(MOT);
+  const clipN = { n: 0 }; let defs = '';
+  const zone = (z, kind, sl) => {
+    const R = mk(sl), tint = R.ch(0.42), edge = R.ch(0.8), edge2 = R.ch(0.55), id = uid + 'z' + (clipN.n++), b = z.box;
+    defs += `<clipPath id="${id}"><rect x="${f1(b[0])}" y="${f1(b[1])}" width="${f1(b[2])}" height="${f1(b[3])}"/></clipPath>`;
+    let o = `<g clip-path="url(#${id})">`;
+    if (tint && colour) o += `<rect x="${f1(b[0])}" y="${f1(b[1])}" width="${f1(b[2])}" height="${f1(b[3])}" fill="${C.t}"/>`;
+    o += MOT[kind](R, z);
+    if (!z.corner) {
+      if (edge) o += seg(z.M(0, z.wid - 0.8), z.M(z.len, z.wid - 0.8), L('a', 1.35, 0.88));
+      if (edge2) o += seg(z.M(0, z.wid - 4.2), z.M(z.len, z.wid - 4.2), L('c', 0.5, 0.68));
+    }
+    return o + '</g>';
+  };
+
+  /* composition respecting safe centre (x 40-555, y 175-560) */
+  const place = H.pick(['topBottom', 'topBottom', 'topBottom', 'topOnly', 'bottomOnly', 'sideColumns', 'diagonalCorners', 'antiCorners', 'fourCorners', 'fullFrame']);
+  const wT = H.rand(115, 162), wB = H.rand(135, 225), wM = H.rand(34, 52), wC = H.rand(148, 185);
+  const zones = {
+    topBottom: [Z.top(wT), Z.bottom(wB)], topOnly: [Z.top(wT)], bottomOnly: [Z.bottom(wB)],
+    sideColumns: [Z.left(wM), Z.right(wM)], fullFrame: [Z.top(wT * 0.68), Z.bottom(wB * 0.68), Z.left(wM * 0.85), Z.right(wM * 0.85)],
+    diagonalCorners: [Z.tl(wC), Z.br(wC)], antiCorners: [Z.tr(wC), Z.bl(wC)],
+    fourCorners: [Z.tl(wC * 0.82), Z.tr(wC * 0.82), Z.bl(wC * 0.82), Z.br(wC * 0.82)]
+  }[place];
+  const mirror = H.ch(0.68), k0 = H.pick(KINDS), s0 = H.seedlet(), own = zones.map(() => [H.pick(KINDS), H.seedlet()]);
+  const frame = H.pick(['neatline', 'neatline', 'compass', 'doubleLedger', 'graduated', 'none']), fs = H.seedlet();
+  const wm = H.ch(0.32), ws = H.seedlet();
+  const used = new Set();
+  let art = '';
+
+  /* optional ultra-faint central compass watermark */
+  if (wm) {
+    const R = mk(ws), r1 = R.rand(125, 165), cy = R.rand(355, 425), op = colour ? 0.08 : 0.06;
+    art += `<circle cx="297.5" cy="${f1(cy)}" r="${f1(r1)}" ${L('a', 0.7, op)}/>` + `<circle cx="297.5" cy="${f1(cy)}" r="${f1(r1 * 0.72)}" ${L('c', 0.5, op)}/>`;
+    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, rIn = i % 4 === 0 ? r1 * 0.15 : r1 * 0.68; art += seg([297.5 + rIn * Math.cos(a), cy + rIn * Math.sin(a)], [297.5 + r1 * 1.08 * Math.cos(a), cy + r1 * 1.08 * Math.sin(a)], L('c', i % 4 === 0 ? 0.8 : 0.4, op)); }
+  }
+
+  zones.forEach((z, i) => { const [kind, sl] = mirror ? [k0, s0] : own[i]; used.add(kind); art += zone(z, kind, sl); });
+
+  /* Survey-of-India inspired perimeter framing */
+  {
+    const R = mk(fs), m = R.rand(12, 18);
+    if (frame === 'neatline') {
+      const bw = 3.2, step = R.rand(24, 38);
+      art += `<rect x="${f1(m)}" y="${f1(m)}" width="${f1(595 - 2 * m)}" height="${f1(842 - 2 * m)}" ${L('c', 0.85, 0.85)}/>`;
+      art += `<rect x="${f1(m + bw)}" y="${f1(m + bw)}" width="${f1(595 - 2 * (m + bw))}" height="${f1(842 - 2 * (m + bw))}" ${L('c', 0.6, 0.75)}/>`;
+      for (let x = m + bw, i = 0; x < 595 - m - bw; x += step, i++) if (i % 2 === 0) {
+        const w = Math.min(step, 595 - m - bw - x);
+        art += `<rect x="${f1(x)}" y="${f1(m)}" width="${f1(w)}" height="${f1(bw)}" ${F('c', 0.78)}/>` + `<rect x="${f1(x)}" y="${f1(842 - m - bw)}" width="${f1(w)}" height="${f1(bw)}" ${F('c', 0.78)}/>`;
+      }
+      for (let y = m + bw, i = 0; y < 842 - m - bw; y += step, i++) if (i % 2 === 0) {
+        const h = Math.min(step, 842 - m - bw - y);
+        art += `<rect x="${f1(m)}" y="${f1(y)}" width="${f1(bw)}" height="${f1(h)}" ${F('c', 0.78)}/>` + `<rect x="${f1(595 - m - bw)}" y="${f1(y)}" width="${f1(bw)}" height="${f1(h)}" ${F('c', 0.78)}/>`;
+      }
+    } else if (frame === 'doubleLedger') {
+      art += `<rect x="${f1(m)}" y="${f1(m)}" width="${f1(595 - 2 * m)}" height="${f1(842 - 2 * m)}" ${L('c', 1.2, 0.82)}/>` + `<rect x="${f1(m + 4)}" y="${f1(m + 4)}" width="${f1(595 - 2 * m - 8)}" height="${f1(842 - 2 * m - 8)}" ${L('a', 0.55, 0.85)}/>`;
+      [[m, m], [595 - m - 4, m], [m, 842 - m - 4], [595 - m - 4, 842 - m - 4]].forEach(([x, y]) => { art += `<rect x="${f1(x)}" y="${f1(y)}" width="4" height="4" ${F('a', 0.9)}/>`; });
+    } else if (frame === 'compass') {
+      const len = R.rand(26, 46);
+      [[m, m, 1, 1], [595 - m, m, -1, 1], [m, 842 - m, 1, -1], [595 - m, 842 - m, -1, -1]].forEach(([x, y, sx, sy]) => {
+        art += poly([[x + sx * len, y], [x, y], [x, y + sy * len]], L('c', 1.1, 0.85));
+        art += `<circle cx="${f1(x + sx * 8)}" cy="${f1(y + sy * 8)}" r="2.2" ${F('a', 0.9)}/>`;
+      });
+      [[297.5, m], [297.5, 842 - m], [m, 421], [595 - m, 421]].forEach(([x, y]) => { art += seg([x - 6, y], [x + 6, y], L('a', 0.8, 0.85)) + seg([x, y - 6], [x, y + 6], L('a', 0.8, 0.85)); });
+    } else if (frame === 'graduated') {
+      const g = R.rand(9, 13);
+      art += `<rect x="${f1(m)}" y="${f1(m)}" width="${f1(595 - 2 * m)}" height="${f1(842 - 2 * m)}" ${L('c', 0.65, 0.6)}/>`;
+      for (let x = m, k = 0; x <= 595 - m; x += g, k++) { const l = k % 5 === 0 ? 7 : 3; art += seg([x, m], [x, m + l], L('c', 0.5, 0.68)) + seg([x, 842 - m], [x, 842 - m - l], L('c', 0.5, 0.68)); }
+      for (let y = m, k = 0; y <= 842 - m; y += g, k++) { const l = k % 5 === 0 ? 7 : 3; art += seg([m, y], [m + l, y], L('c', 0.5, 0.68)) + seg([595 - m, y], [595 - m - l, y], L('c', 0.5, 0.68)); }
+    }
+  }
+
+  if (info) info.desc = [...used].join(' + ') + ' · ' + place + (frame !== 'none' ? ' · ' + frame + ' border' : '') + (wm ? ' · compass watermark' : '');
+  return '<svg class="cvart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" preserveAspectRatio="none" aria-hidden="true"><defs>' + defs + '<clipPath id="pg' + uid + '"><rect width="595" height="842"/></clipPath></defs><g clip-path="url(#pg' + uid + ')">' + art + '</g></svg>';
+}
+function coverArtBauhaus(seed, colour, info) {
+  const mk = s => { let q = (s >>> 0) || 1; const r = () => { q = (q + 0x6D2B79F5) >>> 0; let t = q; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const rand = (a, b) => a + r() * (b - a); return { r, rand, ri: (a, b) => Math.floor(rand(a, b + 1)), pick: a => a[Math.floor(r() * a.length)], ch: p => r() < p, seedlet: () => Math.floor(r() * 4294967295) + 1 }; };
+  const H = mk((seed >>> 0) ^ 0x51A7F39B), TAU = Math.PI * 2, f1 = v => (Math.round(v * 10) / 10).toString(), f2 = v => (+v).toFixed(2), uid = 'cb' + (seed >>> 0) + (colour ? 'c' : 'k');
+  /* palette drawn identically in both modes so PRNG state never diverges */
+  const hu = H.rand(0, 360), hs = H.pick([180, 150, 210, 120, -120, 35, -35]), s1 = H.ri(42, 72), l1 = H.ri(18, 30), s2 = H.ri(62, 88), l2 = H.ri(44, 54), s3 = H.ri(28, 55), l3 = H.ri(62, 74), st = H.ri(30, 55);
+  const h2 = (hu + hs + 360) % 360, h3 = (hu + (hs > 0 ? 25 : -25) + 360) % 360;
+  const C = colour ? { c1: `hsl(${f1(hu)},${s1}%,${l1}%)`, c2: `hsl(${f1(h2)},${s2}%,${l2}%)`, c3: `hsl(${f1(h3)},${s3}%,${l3}%)`, t1: `hsl(${f1(hu)},${st}%,95%)`, t2: `hsl(${f1(h2)},${st}%,91%)` } : null;
+  const BW_F = { c1: ['#000', 0.86], c2: ['#000', 0.42], c3: ['#000', 0.14], t1: ['#000', 0.05], t2: ['#fff', 1] };
+  const F = (role, op = 1) => colour ? `fill="${C[role]}" fill-opacity="${f2(op)}"` : `fill="${BW_F[role][0]}" fill-opacity="${f2(Math.min(1, BW_F[role][1] * (role === 't2' ? 1 : op)))}"`;
+  const S = (role, w, op = 1) => `fill="none" stroke="${colour ? C[role] : '#000'}" stroke-width="${f2(colour ? w : w * 0.9)}" stroke-opacity="${f2(Math.min(1, colour ? op : op * (role === 'c3' ? 0.55 : 1)))}"`;
+  const pts = a => a.map(p => f1(p[0]) + ',' + f1(p[1])).join(' ');
+  const poly = (a, at, closed) => `<${closed ? 'polygon' : 'polyline'} points="${pts(a)}" ${at}/>`;
+  const seg = (a, b, at) => `<line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(b[0])}" y2="${f1(b[1])}" ${at}/>`;
+  const arcPts = (cx, cy, r, a0, a1, steps = 28) => { const p = []; for (let i = 0; i <= steps; i++) { const a = a0 + (a1 - a0) * i / steps; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return p; };
+
+  let defs = `<clipPath id="pg${uid}"><rect width="595" height="842"/></clipPath>`, clipIdx = 0;
+  const clipRect = (x, y, w, h, inner) => { const id = `${uid}r${clipIdx++}`; defs += `<clipPath id="${id}"><rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}"/></clipPath>`; return `<g clip-path="url(#${id})">${inner}</g>`; };
+
+  /* cell painter: fills any rectangular module (x, y, w, h) with one of 6 Bauhaus textures */
+  const paintCell = (R, x, y, w, h, kind, role) => {
+    let o = '';
+    if (kind === 'solid') {
+      o += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" ${F(role, 0.92)}/>`;
+      if (!colour && role === 'c2') { /* add crisp white diagonal pinstripes in B&W so accent blocks stay distinct */
+        const g = 6; let d = ''; for (let k = -h; k <= w + h; k += g) d += `M${f1(x + k)} ${f1(y)}L${f1(x + k - h)} ${f1(y + h)}`;
+        o += clipRect(x, y, w, h, `<path d="${d}" fill="none" stroke="#fff" stroke-width="0.9" stroke-opacity="0.7"/>`);
+      }
+    } else if (kind === 'hatch') {
+      const ang = R.pick([0, 1, 2, 3]), g = R.rand(4.5, 8.5);
+      let d = '';
+      if (ang === 0) { for (let yy = y + g / 2; yy < y + h; yy += g) d += `M${f1(x)} ${f1(yy)}L${f1(x + w)} ${f1(yy)}`; }
+      else if (ang === 1) { for (let xx = x + g / 2; xx < x + w; xx += g) d += `M${f1(xx)} ${f1(y)}L${f1(xx)} ${f1(y + h)}`; }
+      else if (ang === 2) { for (let k = -h; k <= w + h; k += g) d += `M${f1(x + k)} ${f1(y)}L${f1(x + k + h)} ${f1(y + h)}`; }
+      else { for (let k = -h; k <= w + h; k += g) d += `M${f1(x + k)} ${f1(y)}L${f1(x + k - h)} ${f1(y + h)}`; }
+      o += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" ${F('t1', 0.7)}/>`;
+      o += clipRect(x, y, w, h, `<path d="${d}" ${S(role, 0.75, 0.78)}/>`);
+    } else if (kind === 'dots') {
+      const g = R.rand(8, 13), rad = R.rand(1.1, 2.2);
+      let inner = '';
+      for (let yy = y + g / 2; yy < y + h; yy += g) for (let xx = x + g / 2; xx < x + w; xx += g) inner += `<circle cx="${f1(xx)}" cy="${f1(yy)}" r="${f1(rad)}" ${F(role, 0.75)}/>`;
+      o += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" ${F('t2', 0.6)}/>` + clipRect(x, y, w, h, inner);
+    } else if (kind === 'quarter') {
+      const corner = R.ri(0, 3), r = Math.min(w, h), cx = corner % 2 ? x + w : x, cy = corner > 1 ? y + h : y;
+      const a0 = [0, Math.PI / 2, -Math.PI / 2, Math.PI][corner], a1 = a0 + Math.PI / 2;
+      const rings = R.ch(0.55), solidQ = R.ch(0.6);
+      let inner = '';
+      if (solidQ) { const p = [[cx, cy], ...arcPts(cx, cy, r, a0, a1, 32)]; inner += poly(p, F(role, 0.88), 1); }
+      if (rings || !solidQ) { const n = R.ri(3, 6); for (let i = 1; i <= n; i++) inner += poly(arcPts(cx, cy, r * i / n, a0, a1, 28), S(solidQ ? 'c1' : role, solidQ ? 0.6 : 1.1, 0.85)); }
+      o += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" ${F('t1', 0.65)}/>` + clipRect(x, y, w, h, inner);
+    } else if (kind === 'nested') {
+      const n = R.ri(3, 6), step = Math.min(w, h) / (2 * n + 1);
+      for (let i = 0; i < n; i++) o += `<rect x="${f1(x + i * step)}" y="${f1(y + i * step)}" width="${f1(w - 2 * i * step)}" height="${f1(h - 2 * i * step)}" ${S(i === 0 ? role : 'c1', i === 0 ? 1.1 : 0.65, 0.8 - i * 0.08)}/>`;
+    } else if (kind === 'diagSplit') {
+      const flip = R.ch(0.5);
+      const tri = flip ? [[x, y], [x + w, y], [x + w, y + h]] : [[x, y], [x + w, y + h], [x, y + h]];
+      o += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" ${F('t1', 0.8)}/>` + poly(tri, F(role, 0.88), 1);
+    }
+    o += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" ${S('c1', 0.55, 0.5)}/>`;
+    return o;
+  };
+
+  /* 5 architectural layouts */
+  const LAYOUT = {
+    modular(R) {
+      const rects = [[0, 0, 595, 842]], cuts = R.ri(9, 17);
+      for (let i = 0; i < cuts; i++) {
+        const idx = R.ri(0, rects.length - 1), [x, y, w, h] = rects[idx];
+        if (w < 95 && h < 95) continue;
+        const vert = w > h * 1.15 ? true : h > w * 1.15 ? false : R.ch(0.5);
+        const t = R.pick([0.333, 0.382, 0.5, 0.618, 0.667]);
+        rects.splice(idx, 1);
+        if (vert) { const w1 = w * t; rects.push([x, y, w1, h], [x + w1, y, w - w1, h]); }
+        else { const h1 = h * t; rects.push([x, y, w, h1], [x, y + h1, w, h - h1]); }
+      }
+      const kinds = ['solid', 'hatch', 'dots', 'quarter', 'nested', 'diagSplit'];
+      let o = '';
+      rects.forEach(([x, y, w, h]) => {
+        if (R.ch(0.28)) { o += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(w)}" height="${f1(h)}" ${S('c1', 0.5, 0.38)}/>`; return; }
+        o += paintCell(R, x, y, w, h, R.pick(kinds), R.pick(['c1', 'c1', 'c2', 'c3']));
+      });
+      return { o, name: 'modular Swiss grid' };
+    },
+    tiles(R) {
+      const cols = R.ri(4, 7), sz = 595 / cols, rows = Math.ceil(842 / sz), kinds = ['solid', 'hatch', 'dots', 'quarter', 'diagSplit', 'nested'];
+      const active = R.rand(0.45, 0.78), bandMode = R.pick(['full', 'topBottom', 'diag']);
+      let o = '';
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const x = c * sz, y = r * sz;
+        const inBand = bandMode === 'full' || (bandMode === 'topBottom' && (r < 2 || r >= rows - 3)) || (bandMode === 'diag' && ((r + c) % 3 !== 1));
+        if (!inBand || !R.ch(active)) { o += `<rect x="${f1(x)}" y="${f1(y)}" width="${f1(sz)}" height="${f1(sz)}" ${S('c3', 0.4, 0.25)}/>`; continue; }
+        o += paintCell(R, x, y, sz, sz, R.pick(kinds), R.pick(['c1', 'c2', 'c3', 'c1']));
+      }
+      return { o, name: 'Bauhaus tile matrix' };
+    },
+    beams(R) {
+      const ang = R.pick([30, 45, 60, -30, -45, -60]) * Math.PI / 180, dx = Math.cos(ang), dy = Math.sin(ang), nx = -dy, ny = dx;
+      const n = R.ri(6, 12), span = 1200, roles = ['c1', 'c2', 'c3', 't1'];
+      let o = '';
+      for (let i = 0; i < n; i++) {
+        const off = -500 + (i + 0.5) * (1000 / n) + R.rand(-20, 20), w = R.rand(18, 92), role = R.pick(roles), hatched = R.ch(0.35);
+        const cx = 297.5 + nx * off, cy = 421 + ny * off;
+        const p = [[cx - dx * span - nx * w / 2, cy - dy * span - ny * w / 2], [cx + dx * span - nx * w / 2, cy + dy * span - ny * w / 2],
+                   [cx + dx * span + nx * w / 2, cy + dy * span + ny * w / 2], [cx - dx * span + nx * w / 2, cy - dy * span + ny * w / 2]];
+        if (hatched) {
+          o += poly(p, F('t1', 0.6) + ' ' + S('c1', 0.7, 0.7), 1);
+          const id = `${uid}b${clipIdx++}`; defs += `<clipPath id="${id}">${poly(p, '', 1)}</clipPath>`;
+          let d = ''; for (let t = -span; t <= span; t += 7) d += `M${f1(cx + dx * t - nx * w)} ${f1(cy + dy * t - ny * w)}L${f1(cx + dx * t + nx * w)} ${f1(cy + dy * t + ny * w)}`;
+          o += `<g clip-path="url(#${id})"><path d="${d}" ${S(role === 't1' ? 'c1' : role, 0.75, 0.75)}/></g>`;
+        } else {
+          o += poly(p, F(role, role === 't1' ? 0.85 : 0.88), 1);
+        }
+      }
+      /* crisp architectural counter-rule */
+      const k = R.ri(3, 6);
+      for (let j = 0; j < k; j++) { const y = R.rand(40, 800); o += seg([0, y], [595, y], S('c1', j === 0 ? 1.6 : 0.6, 0.7)); }
+      return { o, name: 'diagonal drafting beams' };
+    },
+    quadrants(R) {
+      const cx = R.pick([0, 595, 297.5]), cy = R.pick([0, 842, 421]), rings = R.ri(6, 11), maxR = R.rand(650, 980), step = maxR / rings;
+      let o = '';
+      for (let i = rings; i >= 1; i--) {
+        const r = i * step, role = i % 3 === 0 ? 'c2' : i % 2 === 0 ? 'c1' : 't1', segs = R.ri(2, 6);
+        for (let s = 0; s < segs; s++) {
+          if (R.ch(0.35)) continue;
+          const a0 = R.rand(0, TAU), a1 = a0 + R.rand(0.4, 1.8), rIn = Math.max(0, r - step * R.rand(0.45, 0.95));
+          const outer = arcPts(cx, cy, r, a0, a1, 36), inner = arcPts(cx, cy, rIn, a1, a0, 36);
+          o += poly([...outer, ...inner], F(role, role === 't1' ? 0.8 : 0.84) + ' ' + S('c1', 0.55, 0.65), 1);
+        }
+        o += `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" ${S('c1', i % 2 ? 0.45 : 0.9, 0.45)}/>`;
+      }
+      for (let a = 0; a < 12; a++) { const th = a * Math.PI / 6; o += seg([cx, cy], [cx + maxR * Math.cos(th), cy + maxR * Math.sin(th)], S('c3', 0.45, 0.32)); }
+      return { o, name: 'concentric compass arcs' };
+    },
+    plinths(R) {
+      const side = R.pick(['left', 'right', 'both']), n = R.ri(7, 13), hStep = 842 / n, kinds = ['solid', 'hatch', 'dots', 'nested', 'quarter'];
+      let o = '';
+      for (let i = 0; i < n; i++) {
+        const y = i * hStep, wL = R.rand(55, 290), wR = R.rand(55, 290);
+        if (side === 'left' || side === 'both') o += paintCell(R, 0, y, wL, hStep, R.pick(kinds), R.pick(['c1', 'c2', 'c3']));
+        if (side === 'right' || side === 'both') o += paintCell(R, 595 - wR, y, wR, hStep, R.pick(kinds), R.pick(['c1', 'c3', 'c2']));
+      }
+      return { o, name: 'stepped plinths' };
+    }
+  };
+
+  /* 5 architectural overlays */
+  const OVERLAY = {
+    none: () => '',
+    axes(R) {
+      const x = R.rand(70, 525), y = R.rand(70, 770);
+      let o = seg([x, 0], [x, 842], S('c2', 1.4, 0.85)) + seg([0, y], [595, y], S('c2', 1.4, 0.85));
+      o += `<circle cx="${f1(x)}" cy="${f1(y)}" r="16" ${S('c2', 1.2, 0.9)}/>` + `<circle cx="${f1(x)}" cy="${f1(y)}" r="4" ${F('c2', 0.95)}/>`;
+      return o;
+    },
+    arcs(R) {
+      const cx = R.pick([0, 595]), cy = R.pick([0, 842]), n = R.ri(3, 6);
+      let o = '';
+      for (let i = 1; i <= n; i++) o += `<circle cx="${cx}" cy="${cy}" r="${f1(i * R.rand(85, 135))}" ${S(i === n ? 'c2' : 'c1', i === n ? 1.5 : 0.7, 0.75)}/>`;
+      return o;
+    },
+    pillars(R) {
+      const cols = R.ri(4, 8), g = 595 / cols; let o = '';
+      for (let i = 1; i < cols; i++) o += seg([i * g, 0], [i * g, 842], S('c1', 0.55, 0.45));
+      return o;
+    },
+    frame(R) {
+      const m = R.rand(16, 26);
+      return `<rect x="${f1(m)}" y="${f1(m)}" width="${f1(595 - 2 * m)}" height="${f1(842 - 2 * m)}" ${S('c1', 1.6, 0.85)}/>` +
+             `<rect x="${f1(m + 5)}" y="${f1(m + 5)}" width="${f1(595 - 2 * m - 10)}" height="${f1(842 - 2 * m - 10)}" ${S('c2', 0.7, 0.85)}/>`;
+    }
+  };
+
+  const layKey = H.pick(['modular', 'modular', 'tiles', 'beams', 'quadrants', 'plinths']), laySeed = H.seedlet();
+  const ovKey = H.pick(['none', 'axes', 'arcs', 'pillars', 'frame']), ovSeed = H.seedlet();
+  const paperTint = H.ch(0.45);
+  let art = '';
+  if (paperTint && colour) art += `<rect width="595" height="842" fill="${C.t1}" fill-opacity="0.55"/>`;
+  const L = LAYOUT[layKey](mk(laySeed));
+  art += L.o + OVERLAY[ovKey](mk(ovSeed));
+  if (info) info.desc = L.name + (ovKey !== 'none' ? ' · ' + ovKey + ' overlay' : '');
+  return '<svg class="cvart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 595 842" preserveAspectRatio="none" aria-hidden="true"><defs>' + defs + '</defs><g clip-path="url(#pg' + uid + ')">' + art + '</g></svg>';
+}
+/* Cover styles. Each paper has its own list; 'auto' (also any value not in the list, as in files saved earlier) picks one from the seed, so New design moves across the styles and colour / black and white keep the same style and drawing. */
+const COVER_ENG = { c: [['sec', 'Security Print', coverArtSec], ['contour', 'Cartographic Contour', coverArtContour]], p: [['growth', 'Growth Architecture', coverArtGrowth], ['bauhaus', 'Bauhaus Ledger', coverArtBauhaus]] };
+function coverEng(d, pr) { const L = COVER_ENG[pr ? 'p' : 'c'], k = d[pr ? 'engP' : 'engC']; return L.find(e => e[0] === k) || L[(d.coverSeed >>> 0) % L.length]; }
 function coverSet(c) { const d = c.dpr || (c.dpr = {}); if (!d.cover) d.cover = 'bw'; if (!d.coverSeed) { let s = 7; String(c.id || c.name || '').split('').forEach(ch => { s = (s * 31 + ch.charCodeAt(0)) >>> 0; }); d.coverSeed = s || 1; } return d; }
-function coverOpen(c, pr) { const d = coverSet(c); return '<div class="sheet cover' + (pr && d.cover !== 'plain' ? ' cvp' : '') + '">' + (d.cover === 'plain' ? '' : pr ? coverArtGrowth(d.coverSeed, d.cover === 'col') : coverArtSec(d.coverSeed, d.cover === 'col')) + '<div class="cvx">'; }
-function coverCtl(c) { const d = coverSet(c); return '<span class="hint">Cover page</span> ' + seg('coverStyle', d.cover, [['plain', 'Plain'], ['bw', 'Design'], ['col', 'Design in colour']]) + (d.cover === 'plain' ? '' : ' <button class="btn" data-act="coverNew">New design</button>'); }
-ACT.coverStyle = a => { coverSet(C()).cover = a; }; ACT.coverNew = () => { const d = coverSet(C()); d.coverSeed = (Math.imul(d.coverSeed, 1664525) + 1013904223) >>> 0 || 1; };function dpMargins(c) { const A = c.assum, v = (x, d) => blank(x) ? d : Math.min(100, Math.max(0, +x || 0)); return { s: v(A.dpStock, 25), d: v(A.dpDebt, 40) }; }
+function coverOpen(c, pr) { const d = coverSet(c); return '<div class="sheet cover' + (pr && d.cover !== 'plain' ? ' cvp' : '') + '">' + (d.cover === 'plain' ? '' : coverEng(d, pr)[2](d.coverSeed, d.cover === 'col')) + '<div class="cvx">'; }
+function coverCtl(c, pr) { const d = coverSet(c), k = pr ? 'engP' : 'engC', L = COVER_ENG[pr ? 'p' : 'c'], cur = L.some(e => e[0] === d[k]) ? d[k] : 'auto'; return '<span class="hint">Cover page</span> ' + seg('coverStyle', d.cover, [['plain', 'Plain'], ['bw', 'Design'], ['col', 'Design in colour']]) + (d.cover === 'plain' ? '' : ' <select data-chg="coverEng" data-k="' + k + '" aria-label="Cover style" title="Cover style">' + [['auto', 'Auto (mix all)']].concat(L).map(e => '<option value="' + e[0] + '"' + (e[0] === cur ? ' selected' : '') + '>' + e[1] + (e[0] === 'auto' && cur === 'auto' ? ': ' + coverEng(d, pr)[1] : '') + '</option>').join('') + '</select> <button class="btn" data-act="coverNew">New design</button>'); }
+ACT.coverStyle = a => { coverSet(C()).cover = a; }; ACT.coverEng = (v, el) => { const k = el && el.dataset.k === 'engP' ? 'engP' : 'engC'; coverSet(C())[k] = v || 'auto'; }; ACT.coverNew = () => { const d = coverSet(C()); d.coverSeed = (Math.imul(d.coverSeed, 1664525) + 1013904223) >>> 0 || 1; };function dpMargins(c) { const A = c.assum, v = (x, d) => blank(x) ? d : Math.min(100, Math.max(0, +x || 0)); return { s: v(A.dpStock, 25), d: v(A.dpDebt, 40) }; }
 function optBox(c) { const o = c.optLog; if (!o) return ''; const row = (l, a, b, ok) => '<tr><td>' + l + '</td><td class="num">' + x2(a) + '</td><td class="num">' + x2(b) + '</td><td>' + (ok ? '<span class="pill ok">met</span>' : '<span class="pill warn">not met</span>') + '</td></tr>';
   return '<div class="opt"><h3>Last optimisation</h3>' + (o.diffs.length ? '<table class="g"><tr><th>Driver adjusted</th><th>From</th><th>To</th></tr>' + o.diffs.map(d => '<tr><td>' + esc(d.what) + '</td><td>' + esc(d.from) + '</td><td>' + esc(d.to) + '</td></tr>').join('') + '</table>' : '<p>No adjustment was needed or possible.</p>') +
     '<table class="g"><tr><th>Norm</th><th class="num">Before</th><th class="num">After</th><th></th></tr>' + row('Minimum DSCR (1.25 or more)', o.before.minDscr, o.after.minDscr, o.met.d) + (o.after.avgDscr !== undefined ? row('Average DSCR (1.50 or more)', o.before.avgDscr, o.after.avgDscr, o.met.a) : '') + row('Minimum current ratio (1.33 or more)', o.before.minCR, o.after.minCR, o.met.c) + row('Maximum TOL / TNW (3.0 or less)', o.before.maxTol, o.after.maxTol, o.met.t) + '</table>' + ((o.todo || []).length ? '<p class="note"><b>Still short. The estimates cannot set this right; it needs a real change:</b><br>' + o.todo.map(esc).join('<br>') + '</p>' : '') + '<p class="hint">Only the estimates for projected years were moved. Actual figures and loans already running are never changed, and every Balance Sheet was checked to tally after each step.' + (o.undo ? ' <button class="lnk" data-act="optUndo">Undo this optimisation</button>' : '') + '</p></div>'; }
@@ -446,7 +859,7 @@ function vDpr(c) {
   const edNil = (r, txt) => !String(r.item || '').trim() || (txt ? !String(r.amt == null ? '' : r.amt).trim() : !(+r.amt)), edAll = (path, txt) => getPath(c, path).every(r => edNil(r, txt)) ? ' class="no-print"' : '';
   const edT = (path, valLabel, txt) => '<table class="T one' + (edAll(path, txt) ? ' no-print' : '') + '"><tr><th>Particulars</th><th style="width:30%">' + valLabel + '</th><th class="no-print" style="width:60px"></th></tr>' + getPath(c, path).map((r, i) => '<tr' + (edNil(r, txt) ? ' class="no-print"' : '') + '><td>' + inp(path + '.' + i + '.item', { cls: 'bare' }) + '</td><td class="n">' + inp(path + '.' + i + '.amt', txt ? { cls: 'bare' } : { n: 1, cls: 'bare' }) + '</td><td class="no-print"><button class="lnk" data-act="delRow" data-arg="' + path + '" data-i="' + i + '">remove</button></td></tr>').join('') + (txt ? '' : '<tr class="tot"><td>Total</td><td class="n">' + fmt(sum(getPath(c, path).map(r => +r.amt || 0))) + '</td><td class="no-print"></td></tr>') + '</table><button class="lnk no-print" data-act="addRow" data-arg="' + path + '">+ add row</button>';
   // settings
-  let h = '<div class="panel no-print"><h2>Report set-up</h2><div class="bar"><span class="hint">Report type</span> ' + seg('setType', p.scheme === 'pmegp' || p.scheme === 'mudra' ? p.scheme : p.scheme === 'general' ? p.bizMode : '', [['new', 'New business'], ['existing', 'Existing business'], ['mudra', 'Mudra loan'], ['pmegp', 'PMEGP']]) + ' ' + seg('setProj', p.bizMode, [['new', 'New business'], ['existing', 'Existing business - expansion / renewal']]) + seg('setFac', p.facility, [['TL', 'Term loan only'], ['WC', 'Working capital only'], ['COMP', 'Composite (TL + CC/OD)']]) + unitSeg() + ' ' + coverCtl(c) + '</div><div class="grid">' +
+  let h = '<div class="panel no-print"><h2>Report set-up</h2><div class="bar"><span class="hint">Report type</span> ' + seg('setType', p.scheme === 'pmegp' || p.scheme === 'mudra' ? p.scheme : p.scheme === 'general' ? p.bizMode : '', [['new', 'New business'], ['existing', 'Existing business'], ['mudra', 'Mudra loan'], ['pmegp', 'PMEGP']]) + ' ' + seg('setProj', p.bizMode, [['new', 'New business'], ['existing', 'Existing business - expansion / renewal']]) + seg('setFac', p.facility, [['TL', 'Term loan only'], ['WC', 'Working capital only'], ['COMP', 'Composite (TL + CC/OD)']]) + unitSeg() + ' ' + coverCtl(c, 1) + '</div><div class="grid">' +
     fld2('Scheme', sel('proj.scheme', Object.entries(SCHEMES).map(([k, v]) => [k, v.n]))) + (p.scheme === 'pmegp' ? fld2('Beneficiary category', sel('proj.cat', [['general', 'General'], ['special', 'Special (SC/ST/OBC/women/minority/ex-servicemen/PH/NER)']])) + fld2('Location', sel('proj.area', [['urban', 'Urban'], ['rural', 'Rural']])) : fld2('Promoter margin %', inp('proj.marginPct', { n: 1, opt: 1, ph: String(SCHEMES[p.scheme].margin) }))) +
     (p.scheme === 'cgtmse' ? fld2('Guarantee fee % per year', inp('proj.cgFee', { n: 1, opt: 1, ph: '0.85' })) : '') + fld2('Term loan rate %', inp('proj.rate', { n: 1 })) + fld2('Repayment months', inp('proj.months', { n: 1 })) + fld2('Moratorium months', inp('proj.morat', { n: 1 })) + fld2('First instalment month', sel('proj.startMonth', ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'].map((x, i) => [i, x]), { n: 1 })) + fld2('CC / OD rate %', inp('proj.wcRate', { n: 1 })) +
     fld2('Bank / branch addressed to', inp('dpr.bank')) + fld2('Employment (numbers)', inp('dpr.emp')) + fld2('Promoter contact', inp('dpr.contact')) + fld2('NIC-2008 code', '<select data-chg="nicPick">' + (nicX.code ? [[nicX.picked ? nicX.code : '', nicX.code + ' ' + nicX.desc]].concat(nicX.alts.map(a => [a.code, a.code + ' ' + a.desc])).concat(nicX.picked ? [['', 'Let the app choose']] : []) : [['', 'Not found: describe the activity in Setup']]).map((o, i) => '<option value="' + esc(o[0]) + '"' + (i === 0 ? ' selected' : '') + '>' + esc(o[1].length > 70 ? o[1].slice(0, 68) + '...' : o[1]) + '</option>').join('') + '</select>', nicX.code && nicX.weak ? 'weak match: choose the right one, or it is left out of the report' : nicX.verify ? 'check this code against the NIC-2008 list before use' : 'chosen from the activity; change it if another fits better') + fld2('Scheme wording (optional)', sel('dpr.schemeW', [['', 'None']].concat(typeof SCHEME_TEXT === 'undefined' ? [] : Object.keys(SCHEME_TEXT).filter(k => !SCHEMES[k]).map(k => [k, SCHEME_TEXT[k].n]))), 'adds the scheme name and checklist to the wording; no figure is assumed') + (d0.schemeW === 'kaip' ? fld2('Industrial Policy zone', inp('dpr.zone')) : '') + fld2('Collateral offered, if any', inp('dpr.collateral')) + '</div><p class="hint">' + esc(SCHEMES[p.scheme].note) + '</p>' +
