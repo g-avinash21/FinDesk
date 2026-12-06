@@ -44,7 +44,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '6 Dec 2026, 10:39 AM'; // shown in the footer; change when the app is updated
+const BUILD = '6 Dec 2026, 10:43 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -53,12 +53,12 @@ const badge = s => s && s !== 'industry' ? '<span class="badge b-' + s + '">' + 
 
 /* ---------- samples ---------- */
 function sample(n) {
-  if (n === 1) return newClient({ name: 'Sri Venkateshwara Hardware & Paints', address: 'No. 14, Market Road, Yelahanka, Bengaluru - 560064', pan: 'ABCPV1234K', activity: 'Hardware and paints retail', baseKind: 'Estimated', sampleNo: 1,
+  if (n === 1) return newClient({ name: 'Sri Venkateshwara Hardware & Paints', address: 'No. 14, Market Road, Yelahanka, Bengaluru - 560064', pan: 'ABCPV1234K', activity: 'Hardware and paints retail', baseKind: 'Estimated', id: 'smp1', sampleNo: 1,
     synth: { a: { sales: 12000000, fixedAssets: 500000, rentAdv: 200000, fd: 0, depMonths: 10 }, ov: {}, srcOv: {}, extra: [], partners: [] },
     loans: [{ id: 'ln1', name: 'Term Loan', kind: 'TL', amount: 1000000, rate: 10.5, months: 84, morat: 0, fromYear: 0, startMonth: 0 }], assum: { years: 5, prov: true, g: 9, growth: [], expG: 6, rentEsc: 5, fdRate: 7, disc: 12, capex: [], plug: 'draw' }, proj: { bizMode: 'existing', facility: 'TL', scheme: 'general', cat: 'general', area: 'urban', rate: 10.5, months: 84, morat: 0, wcRate: 11, cost: null } });
   if (n === 2) {
     const L = (sec, label, amt, key, id) => ({ id: id || uid(), sec, label, amt, key: key || keyOf(sec, label), src: 'manual' });
-    const c = newClient({ name: 'Mahalakshmi Flour Mills', address: 'Sy. No. 42/3, APMC Yard Road, Tumakuru - 572101', pan: 'AAMFM1234K', gstin: '29AAMFM1234K1Z5', activity: 'Flour mill', mode: 'manual', baseKind: 'Actual', statusHint: 'partnership', sampleNo: 2,
+    const c = newClient({ name: 'Mahalakshmi Flour Mills', address: 'Sy. No. 42/3, APMC Yard Road, Tumakuru - 572101', pan: 'AAMFM1234K', gstin: '29AAMFM1234K1Z5', activity: 'Flour mill', mode: 'manual', baseKind: 'Actual', statusHint: 'partnership', id: 'smp2', sampleNo: 2,
       assum: { years: 5, prov: true, g: 8, growth: [], expG: 8, rentEsc: 5, fdRate: 7, disc: 12, capex: [], sweep: true }, proj: { bizMode: 'existing', facility: 'COMP', scheme: 'general', cat: 'general', area: 'urban', rate: 10.75, months: 60, morat: 0, wcRate: 10, cost: null },
       loans: [{ id: 'ln1', name: 'Canara Bank Term Loan', kind: 'TL', amount: 1680000, rate: 10.75, months: 84, morat: 0, fromYear: 1, startMonth: 0, link: 'tl1' }, { id: 'ln2', name: 'Canara Bank Cash Credit', kind: 'OD', amount: 1550000, rate: 10, fromYear: 1, startMonth: 0, link: 'cc1' }] });
     c.base = { label: c.fy, cap: { open: 0, add: 0, draw: 0 },
@@ -72,7 +72,7 @@ function sample(n) {
     c.base.lines.find(l => l.id === 'tl1').lk = 'TL'; c.base.lines.find(l => l.id === 'cc1').lk = 'OD';
     const r = compute(c.base, c); c.base.lines.find(l => l.sec === 'bank').amt = r.diff; return c;
   }
-  const c = newClient({ name: 'Green Meadows Apartment Owners Association', address: 'Green Meadows, Hennur Main Road, Bengaluru - 560043', pan: 'AABAG1234C', activity: 'Apartment owners association', baseKind: 'Actual', statusHint: 'aop', sampleNo: 3,
+  const c = newClient({ name: 'Green Meadows Apartment Owners Association', address: 'Green Meadows, Hennur Main Road, Bengaluru - 560043', pan: 'AABAG1234C', activity: 'Apartment owners association', baseKind: 'Actual', statusHint: 'aop', id: 'smp3', sampleNo: 3,
     synth: { a: { sales: 3840000, fixedAssets: 650000, rentAdv: 0, fd: 1200000, depMonths: 10 }, ov: { tds: 8400 }, srcOv: { tds: 'doc' }, extra: [], partners: [] }, assum: { years: 3, prov: true, g: 6, growth: [], expG: 7, rentEsc: 5, fdRate: 7, disc: 12, capex: [], sweep: true },
     docs: [{ id: uid(), name: 'AIS_2025-26.pdf (sample)', type: 'ais', title: 'AIS / 26AS', fields: [F('fdInt', 'FD interest (higher of TDS-194A and SFT-016 TD)', 84000), F('tds', 'TDS deducted u/s 194A', 8400), F('inactive', 'Inactive rows ignored', 2, 't')] }] });
   return c;
