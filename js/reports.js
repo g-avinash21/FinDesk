@@ -1000,5 +1000,25 @@ ACT.regenWords = () => { const c = C(), nt = c.dpr.notes || (c.dpr.notes = {}); 
 ACT.nicPick = v => { const c = C(); if (v) c.nicOv = v; else delete c.nicOv; };
 ACT.pdfDpr = () => { const c = C(); if (!exportOK()) return; if (!hasProj()) { UI.msg = 'Add Provisional and Projected years first; the Project report is made from them.'; return; } pdfFrom(vDpr(c), 'Project_Report'); };
 ACT.pdfCma = () => { const c = C(); if (!exportOK()) return; if (!hasProj()) { UI.msg = 'Add Provisional and Projected years first; the CMA data is made from them.'; return; } const k = UI.cma; UI.cma = 'all'; let h = ''; try { h = vCma(c); } finally { UI.cma = k; } pdfFrom(h, 'CMA_Data'); };
-const repBtns = () => '<button class="btn" data-act="regenWords" title="Words the report afresh; notes you have edited are left as typed">Regenerate wording</button> <button class="btn" data-act="pdfDpr">Export Project Report PDF</button> <button class="btn" data-act="pdfCma">Export CMA Data PDF</button>';
+const repBtns = () => '<button class="btn" data-act="regenWords" title="Words the report afresh; notes you have edited are left as typed">Regenerate wording</button> <button class="btn" data-act="pdfDpr">Export Project Report PDF</button> <button class="btn" data-act="pdfCma">Export CMA Data PDF</button> <button class="btn" data-act="pdfDscr" title="Only the DSCR working and the repayment schedule; made when a term loan, the projected years up to its last instalment and tallied Balance Sheets are in place">Export DSCR Statement PDF</button>';
 ACT.optUndo = () => { const c = C(), o = c.optLog; if (!o || !o.undo) return; optRestore(c, o.undo); c.optLog = null; UI.msg = 'The optimisation is undone; the estimates are as they were before it.'; };
+/* DSCR statement on its own. It is the same page as in the Project report, so the two can never differ, and it is made only when
+   everything it rests on is in place: projected years, a term loan with its schedule, years up to the last instalment, tallied Balance Sheets and clear checks. */
+function dscrNeeds(c) {
+  const need = []; if (!hasProj()) { need.push('provisional and projected years (choose Projected years)'); return need; }
+  const ds = dscrSet(B), last = B.Y[B.Y.length - 1];
+  if (!ds.rows.length) need.push('a term loan with its amount, rate of interest and repayment period (CC / OD alone has no instalments to cover)');
+  else if ((+c.assum.years || 0) < 10 && B.sch.some(x => x.l.kind !== 'OD' && x.s.Y[B.n] && x.s.Y[B.n].close > 0.5)) need.push('projected years up to the last instalment (the term loan is still outstanding at the end of ' + last.label + ')');
+  if (B.Y.some(y => Math.abs(y.r.diff) >= 0.5)) need.push('every Balance Sheet to tally (see Checks)');
+  if ((B.verify && B.verify.fails || []).length || (B.audit || []).some(a => a.sev === 'err')) need.push('the errors listed in Checks to be cleared');
+  return need;
+}
+ACT.pdfDscr = () => {
+  const c = C(), need = dscrNeeds(c); if (need.length) { UI.msg = 'The DSCR statement needs: ' + need.join('; ') + '.'; return; }
+  const d = document.createElement('div'); d.innerHTML = vDpr(c);
+  const s = [...d.querySelectorAll('.sheet')].find(x => /Debt Service Coverage/.test((x.querySelector('h1.rt') || {}).textContent || ''));
+  if (!s) { UI.msg = 'The DSCR statement could not be made: no repayment page was found.'; return; }
+  s.querySelector('h1.rt').textContent = 'Debt Service Coverage Ratio (DSCR) Statement and Repayment Schedule';
+  const rh = s.querySelector('.rh'); if (rh) rh.textContent = ((c.name || '').trim() || 'Client') + ' - DSCR Statement';
+  pdfFrom(s.outerHTML, 'DSCR_Statement');
+};

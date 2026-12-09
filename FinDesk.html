@@ -616,7 +616,7 @@ const NP_CAP = 50;
 // top of the range the tool picks from when no target is given: the user's own scale (say 15 to 20) when a maximum is set, else 10
 function npPickTop(c) { const b = npBand(c); return blank((c.assum || {}).npMax) ? Math.max(b[0], Math.min(b[1], NP_MAX)) : b[1]; }
 function npAsk(c) { const a = (c.synth || {}).a || {}, n = natureOf(c), t = (+a.sales || 0) + (n === 'S' || n === 'A' ? 0 : +a.service || 0); if (!blank(a.npAmt) && t > 0) return (+a.npAmt || 0) / t * 100; return blank(a.np) ? '' : +a.np || 0; }
-function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' ? +npAsk(c) || 0 : 0, lo0 = Math.min(NP_CAP, blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0)), lo = ((c.synth || {}).a || {}).npFix && t > 0 ? Math.min(lo0, Math.round(t * 100) / 100) : lo0 /* the user chose to keep a lower figure exactly as typed */, hi = Math.min(NP_CAP, blank(A.npMax) ? Math.max(NP_MAX, lo, t) : +A.npMax || 0); return [lo, Math.max(lo, hi)]; }
+function npBand(c) { const A = c.assum || {}, t = c.mode === 'synth' ? +npAsk(c) || 0 : 0, lo0 = Math.min(NP_CAP, blank(A.npMin) ? NP_MIN : Math.max(0, +A.npMin || 0)), lo = (((c.synth || {}).a || {}).npFix || c.baseKind === 'Actual') && t > 0 ? /* a profit typed for an Actual year is the actual figure: it is used as it is */ Math.min(lo0, Math.round(t * 100) / 100) : lo0 /* the user chose to keep a lower figure exactly as typed */, hi = Math.min(NP_CAP, blank(A.npMax) ? Math.max(NP_MAX, lo, t) : +A.npMax || 0); return [lo, Math.max(lo, hi)]; }
 // the net profit band is kept only for a proprietorship; firms, companies and associations take the figure entered or the industry norm
 const bandOn = c => natureOf(c) !== 'A' && statusOf(c) === 'proprietorship';
 function npTarget(c) { const s = c.synth || {}, ask = npAsk(c), ind = getInd(c); if (!bandOn(c)) return ask === '' ? ind.np : Math.round(ask * 100) / 100; const [lo, hi] = npBand(c), v = ask === '' ? lo + (npPickTop(c) - lo) * h01((c.name || '') + (s.seed ? '#' + s.seed : '') + '|np') : ask; return Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100; }
@@ -2636,7 +2636,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '9 Dec 2026, 10:10 AM'; // shown in the footer; change when the app is updated
+const BUILD = '9 Dec 2026, 10:12 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -4358,8 +4358,28 @@ ACT.regenWords = () => { const c = C(), nt = c.dpr.notes || (c.dpr.notes = {}); 
 ACT.nicPick = v => { const c = C(); if (v) c.nicOv = v; else delete c.nicOv; };
 ACT.pdfDpr = () => { const c = C(); if (!exportOK()) return; if (!hasProj()) { UI.msg = 'Add Provisional and Projected years first; the Project report is made from them.'; return; } pdfFrom(vDpr(c), 'Project_Report'); };
 ACT.pdfCma = () => { const c = C(); if (!exportOK()) return; if (!hasProj()) { UI.msg = 'Add Provisional and Projected years first; the CMA data is made from them.'; return; } const k = UI.cma; UI.cma = 'all'; let h = ''; try { h = vCma(c); } finally { UI.cma = k; } pdfFrom(h, 'CMA_Data'); };
-const repBtns = () => '<button class="btn" data-act="regenWords" title="Words the report afresh; notes you have edited are left as typed">Regenerate wording</button> <button class="btn" data-act="pdfDpr">Export Project Report PDF</button> <button class="btn" data-act="pdfCma">Export CMA Data PDF</button>';
+const repBtns = () => '<button class="btn" data-act="regenWords" title="Words the report afresh; notes you have edited are left as typed">Regenerate wording</button> <button class="btn" data-act="pdfDpr">Export Project Report PDF</button> <button class="btn" data-act="pdfCma">Export CMA Data PDF</button> <button class="btn" data-act="pdfDscr" title="Only the DSCR working and the repayment schedule; made when a term loan, the projected years up to its last instalment and tallied Balance Sheets are in place">Export DSCR Statement PDF</button>';
 ACT.optUndo = () => { const c = C(), o = c.optLog; if (!o || !o.undo) return; optRestore(c, o.undo); c.optLog = null; UI.msg = 'The optimisation is undone; the estimates are as they were before it.'; };
+/* DSCR statement on its own. It is the same page as in the Project report, so the two can never differ, and it is made only when
+   everything it rests on is in place: projected years, a term loan with its schedule, years up to the last instalment, tallied Balance Sheets and clear checks. */
+function dscrNeeds(c) {
+  const need = []; if (!hasProj()) { need.push('provisional and projected years (choose Projected years)'); return need; }
+  const ds = dscrSet(B), last = B.Y[B.Y.length - 1];
+  if (!ds.rows.length) need.push('a term loan with its amount, rate of interest and repayment period (CC / OD alone has no instalments to cover)');
+  else if ((+c.assum.years || 0) < 10 && B.sch.some(x => x.l.kind !== 'OD' && x.s.Y[B.n] && x.s.Y[B.n].close > 0.5)) need.push('projected years up to the last instalment (the term loan is still outstanding at the end of ' + last.label + ')');
+  if (B.Y.some(y => Math.abs(y.r.diff) >= 0.5)) need.push('every Balance Sheet to tally (see Checks)');
+  if ((B.verify && B.verify.fails || []).length || (B.audit || []).some(a => a.sev === 'err')) need.push('the errors listed in Checks to be cleared');
+  return need;
+}
+ACT.pdfDscr = () => {
+  const c = C(), need = dscrNeeds(c); if (need.length) { UI.msg = 'The DSCR statement needs: ' + need.join('; ') + '.'; return; }
+  const d = document.createElement('div'); d.innerHTML = vDpr(c);
+  const s = [...d.querySelectorAll('.sheet')].find(x => /Debt Service Coverage/.test((x.querySelector('h1.rt') || {}).textContent || ''));
+  if (!s) { UI.msg = 'The DSCR statement could not be made: no repayment page was found.'; return; }
+  s.querySelector('h1.rt').textContent = 'Debt Service Coverage Ratio (DSCR) Statement and Repayment Schedule';
+  const rh = s.querySelector('.rh'); if (rh) rh.textContent = ((c.name || '').trim() || 'Client') + ' - DSCR Statement';
+  pdfFrom(s.outerHTML, 'DSCR_Statement');
+};
 
 </script>
 <script>/* Fin Desk Excel export: black-and-white workbook with live formulas (ExcelJS) */
@@ -4455,7 +4475,7 @@ async function exportExcel(c, B, full) { // default: only Profit & Loss, Balance
     if (!isP) { ws.getColumn(1).width = 34; put(ws, 'A4', 'Particulars', { b: 1, box: 'all' });
       ['Opening balance', 'Add: Net profit for the year', 'Add: Capital introduced', 'Less: Drawings', 'Closing balance'].forEach((t, j) => put(ws, 'A' + (5 + j), t, { box: 'all', b: j === 4 }));
       B.Y.forEach((y, i) => { const k = colL(i), r = y.r; ws.getColumn(i + 2).width = 16; put(ws, k + '4', yEnd(y), { b: 1, al: 'center', box: 'all' });
-        put(ws, k + '5', i ? F(colL(i - 1) + '9', r.capOpen) : r.capOpen, { n: 1, box: 'all' }); put(ws, k + '6', F(ctx.np[i], r.np), { n: 1, box: 'all' }); put(ws, k + '7', r.capAdd, { n: 1, box: 'all' }); put(ws, k + '8', r.draw, { n: 1, box: 'all', fmt: '[>=10000000](##\\,##\\,##\\,##0);[>=100000](##\\,##\\,##0);(##,##0)' }); put(ws, k + '9', F(k + '5+' + k + '6+' + k + '7-' + k + '8', r.capClose), { n: 1, b: 1, box: 'all' }); });
+        put(ws, k + '5', i ? F(colL(i - 1) + '9', r.capOpen) : r.capOpen, { n: 1, box: 'all' }); put(ws, k + '6', F(ctx.np[i], r.np), { n: 1, box: 'all' }); put(ws, k + '7', r.capAdd, { n: 1, box: 'all' }); put(ws, k + '8', r.draw, { n: 1, box: 'all' }); /* a plain figure under 'Less: Drawings': brackets here read as a second minus against the closing balance formula */ put(ws, k + '9', F(k + '5+' + k + '6+' + k + '7-' + k + '8', r.capClose), { n: 1, b: 1, box: 'all' }); });
       [[7, 'capAdd'], [8, 'draw']].forEach(([rw, k]) => { if (!B.Y.some(y => Math.abs(+y.r[k] || 0) >= 0.5)) ws.getRow(rw).hidden = true; }); // nil rows are not shown
     } else { [26, 9, 15, 15, 14, 9, 14, 15, 15, 14, 16].forEach((w, j) => { ws.getColumn(j + 1).width = w; });
       B.Y.forEach((y, i) => { const L = capL(i), ps = y.r.partners, s = L.s, t = L.t, f0 = s + 2, f1 = t - 1, P = i ? capL(i - 1) : null, same = i && B.Y[i - 1].r.partners.length === ps.length;
