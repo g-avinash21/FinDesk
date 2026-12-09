@@ -46,7 +46,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '9 Dec 2026, 10:12 AM'; // shown in the footer; change when the app is updated
+const BUILD = '9 Dec 2026, 10:22 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -105,7 +105,7 @@ function refresh() { faSync(C());
     (hasProj() ? '<button class="btn" data-act="tab" data-arg="audit" title="One press: reads the file the way a bank does (DSCR, current ratio, TOL / TNW, growth, margins) and lists what to set right">Bank check</button>' : '') + (ezOn() && hasProj() ? '<button class="btn" data-act="tab" data-arg="ez" title="EZ mode: Project report and CMA data made from this client\'s financials as they stand">Project report / CMA</button>' : '') + '<button class="btn" data-act="tab" data-arg="help" title="How to use Fin Desk, step by step">Handbook</button><button class="btn" data-act="excel">Excel</button><button class="btn pri" data-act="print" title="Saves what is on this screen as a PDF file">Save PDF</button></div></header><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">';
   if (UI.msg) { h += '<div class="flash no-print">' + esc(UI.msg) + ' <button class="lnk" data-act="clearMsg">dismiss</button></div>'; }
   h += '<main>' + ({ home: vHome, setup: vSetup, data: vData, fin: vFin, cma: c => needProj(c, 'CMA data') || vCma(c), dpr: c => needProj(c, 'The project report') || vDpr(c), audit: vAudit, help: vHelp, quick: vQuick, ez: vEz })[UI.tab](c) + '</main><footer class="ft no-print">Concept by Avinash G<span>·</span>Last updated ' + BUILD + '</footer></div>' + (UI.bridge ? vBridge(c) : '') + (UI.sense ? vSense(c) : '');
-  const spb0 = document.querySelector('.sp-b'), spy = spb0 ? spb0.scrollTop : 0; document.getElementById('app').innerHTML = h; window.scrollTo(0, sy); splitInit(spy);
+  const spb0 = document.querySelector('.sp-b'), spy = spb0 ? spb0.scrollTop : 0; const fk = focusKeep(); document.getElementById('app').innerHTML = h; window.scrollTo(0, sy); splitInit(spy); focusBack(fk);
 }
 // warning shown at the head itself: which heads have nothing behind them (label -> [reason, explanation])
 function senseMap(c) { const m = {}; try { senseChecks(c, B).forEach(x => x[2].forEach(l => { if (!m[l]) m[l] = [x[0], x[1]]; })); } catch (e) { } return m; }
@@ -746,12 +746,20 @@ async function takeFiles(files) {
 }
 async function entryFiles(items) { const out = []; const walk = e => new Promise(res => { if (e.isFile) e.file(f => { out.push(f); res(); }, () => res()); else if (e.isDirectory) { const rd = e.createReader(), all = []; const more = () => rd.readEntries(async es => { if (!es.length) { for (const x of all) await walk(x); res(); } else { all.push(...es); more(); } }, () => res()); more(); } else res(); });
   for (const it of items) { const e = it.webkitGetAsEntry && it.webkitGetAsEntry(); if (e) await walk(e); else if (it.getAsFile) { const f = it.getAsFile(); if (f) out.push(f); } } return out; }
+/* the screen is redrawn after every change; the field the user is in (or has just moved to) keeps the cursor, so typing can go on from field to field */
+const FOCUSABLE = 'input,select,textarea,button,summary,[contenteditable],[tabindex]';
+function focusSig(el) { const d = el.dataset || {}; return el.tagName + '|' + (d.p || '') + '|' + (d.act || '') + '|' + (d.arg || '') + '|' + (d.chg || '') + '|' + (d.note || '') + '|' + (el.type || ''); }
+function focusKeep() { const el = document.activeElement, app = document.getElementById('app'); if (!el || !app || !app.contains(el) || el === document.body) return null; const L = [...app.querySelectorAll(FOCUSABLE)]; let a = null, b = null; try { a = el.selectionStart; b = el.selectionEnd; } catch (e) { } return { i: L.indexOf(el), sig: focusSig(el), a, b }; }
+function focusBack(k) { if (!k || k.i < 0) return; const app = document.getElementById('app'), L = [...app.querySelectorAll(FOCUSABLE)], same = L.filter(x => focusSig(x) === k.sig); let el = L[k.i] && focusSig(L[k.i]) === k.sig ? L[k.i] : null;
+  if (!el && same.length) el = same.reduce((best, x) => Math.abs(L.indexOf(x) - k.i) < Math.abs(L.indexOf(best) - k.i) ? x : best, same[0]);
+  if (!el || el.closest('[inert]') || el.disabled) return; try { el.focus({ preventScroll: true }); if (k.a != null && el.setSelectionRange && /^(text|search|tel|url|password|)$/.test(el.type || '') && el.tagName !== 'SELECT' && el.tagName !== 'BUTTON') el.setSelectionRange(k.a, k.b); } catch (e) { } }
 function bind() {
   // an edit followed straight away by a button press: hold the re-render until the press lands, so the first click is never lost
   let held = false, dirty = false; const flush = () => { if (dirty) { dirty = false; refresh(); } };
   document.addEventListener('mousedown', () => { held = true; }, true);
   document.addEventListener('mouseup', () => { held = false; setTimeout(flush, 0); }, true);
-  const redraw = () => { if (held) dirty = true; else refresh(); };
+  let tabAt = 0; document.addEventListener('keydown', e => { if (e.key === 'Tab') tabAt = Date.now(); }, true);
+  const redraw = () => { if (held) dirty = true; else if (Date.now() - tabAt < 250) { dirty = true; setTimeout(flush, 0); } /* Tab: redraw once the cursor has reached the next field */ else refresh(); };
   document.addEventListener('click', async e => { const el = e.target.closest('[data-act]'); if (!el) return; const f = ACT[el.dataset.act]; if (!f) return; e.preventDefault(); if (dirty) { try { B = buildYears(C()); B.audit = audit(C(), B); } catch (x) { } } dirty = false; await f(el.dataset.arg, el); save(); refresh(); });
   document.addEventListener('change', async e => { const el = e.target, c = C();
     if (el.dataset.file === 'files') { const fs = [...el.files]; if (fs.length) await takeFiles(fs); return; }
