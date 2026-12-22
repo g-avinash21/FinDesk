@@ -1,7 +1,7 @@
 /* Fin Desk: sector engine (Project report and CMA data only).
    Reads the activity with compromise (lib/compromise.min.js) and Fuse (lib/fuse.min.js), places it in a sector profile from
    js/sector_db.js, reads the unit's own projected figures against that profile, and words five report sections from a seeded
-   Tracery-style grammar. Rules kept: no figure is assumed (every band used is listed as [verify: ...] and is never printed),
+   Tracery-style grammar. Rules kept: no figure is assumed (the bands are indicative and never printed),
    no rupee cap or rate or calendar year is stored, no tax is computed, the report never names a committee or an institute, and the
    wording only reads figures from the frozen copy it is given; it never changes the client or the years.
    Public: SECTOR.resolve(c), SECTOR.draft(c, ctx), SECTOR.nayak(rev), SECTOR.tandon(a), SECTOR.days(a), SECTOR.profile(id). */
@@ -62,12 +62,14 @@ const SECTOR = (() => {
     const A = tokens(act), N = tokens(nm); const ov = d.secOv && profile(d.secOv);
     const score = new Map(); const add = (id, s, why) => { const o = score.get(id) || { s: 0, why: [] }; o.s += s; if (why) o.why.push(why); score.set(id, o); };
     const text = ' ' + A.toks.join(' ') + ' ', ltext = ' ' + A.lemmas.join(' ') + ' ', ntext = ' ' + N.toks.join(' ') + ' ';
-    ARCH().forEach(a => a.kw.split('|').forEach(k => { k = k.trim(); if (k.length < 3) return; const w = k.split(' ').length, hit = (tx, m) => { if (tx.indexOf(' ' + k + ' ') >= 0 || tx.indexOf(' ' + k + 's ') >= 0) add(a.id, m * (2 + w) + k.length / 10, k); else if (w === 1 && tx.indexOf(k) >= 0 && k.length > 4) add(a.id, m * 1.2, k); }; hit(text, 3); hit(ltext, 3); hit(ntext, 0.7); }));
+    let actHit = false;
+    ARCH().forEach(a => a.kw.split('|').forEach(k => { k = k.trim(); if (k.length < 3) return; const w = k.split(' ').length, hit = (tx, m) => { if (tx.indexOf(' ' + k + ' ') >= 0 || tx.indexOf(' ' + k + 's ') >= 0) { add(a.id, m * (2 + w) + k.length / 10, k); if (m === 3) actHit = true; } else if (w === 1 && tx.indexOf(k) >= 0 && k.length > 4) { add(a.id, m * 1.2, k); if (m === 3) actHit = true; } }; hit(text, 3); hit(ltext, 3); hit(ntext, 0.7); }));
     const I = index(); const q = (A.toks.length ? A.toks : N.toks);
     if (I.fuse && q.length) { q.filter(w => w.length > 3).forEach(w => I.fuse.search(w).slice(0, 5).forEach(r => add(r.item.id, (1 - r.score) * 1.5, r.item.t))); if (q.length > 1) I.fuse.search(q.join(' ')).slice(0, 4).forEach(r => add(r.item.id, (1 - r.score) * 4, r.item.t)); }
     { const hd = A.toks[A.toks.length - 1]; if (hd && hd.length > 3) ARCH().forEach(a => { if (a.kw.split('|').some(k => k.trim() === hd || k.trim() + 's' === hd)) add(a.id, 4, 'head'); }); }
     /* how the goods are sold decides between the two trading profiles, whatever the goods are */
-    if (/ (retail|retailer|shop|store|showroom|supermarket|outlet) /.test(text + ltext)) add('retail', 30, 'mode'); if (/ (wholesale|wholesaler|distributor|distribution|stockist|merchant|trading|trader|agency) /.test(text + ltext) && !/ (retail|retailer|shop|store|showroom|supermarket|outlet) /.test(text + ltext)) add('whole', 30, 'mode');
+    const rawT = (' ' + String(act).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ') + ' '), isRetail = / (retail|retailer|shop|shops|store|stores|showroom|supermarket|outlet|vendor|stall) /.test(rawT + text + ltext);
+    if (isRetail) add('retail', 30, 'mode'); if (/ (wholesale|wholesaler|distributor|distribution|stockist|merchant|trading|trader|agency) /.test(text + ltext) && !isRetail) add('whole', 30, 'mode');
     const nat = (() => { try { return natureOf(c); } catch (e) { return ''; } })(); if (nat) ARCH().forEach(a => { if (score.has(a.id) && a.nat === nat) add(a.id, 1.2); });
     const ranked = [...score.entries()].sort((x, y) => y[1].s - x[1].s); let top = ov || (ranked[0] && profile(ranked[0][0]));
     const conf = ov ? 1 : ranked.length ? Math.min(1, ranked[0][1].s / 12) : 0;
@@ -75,7 +77,7 @@ const SECTOR = (() => {
     const dv = (top.dv && top.dv[0]) || '', T = typeof SEC_TAX !== 'undefined' ? SEC_TAX : null, S = secOf(dv);
     const phrase = A.phrase || (act.trim().toLowerCase()) || top.n;
     const lines = (T && dv ? [{ div: dv, name: T.isicDiv[dv] || '' }] : []);
-    return { arch: top, id: top.id, name: top.n, nat: top.nat, isic: { sec: S.sec, secName: S.secName, divs: top.dv.map(x => ({ div: x, name: T ? T.isicDiv[x] || '' : '' })) }, naics: naicsOf(A.lemmas.concat(A.toks)), phrase, conf, weak: !ov && conf < 0.35, picked: !!ov, alts: ranked.filter(x => x[0] !== top.id).slice(0, 3).map(x => { const p = profile(x[0]); return { id: p.id, name: p.n }; }), lines };
+    return { arch: top, id: top.id, name: top.n, nat: top.nat, isic: { sec: S.sec, secName: S.secName, divs: top.dv.map(x => ({ div: x, name: T ? T.isicDiv[x] || '' : '' })) }, naics: naicsOf(A.lemmas.concat(A.toks)), phrase, conf, weak: !ov && (conf < 0.35 || !A.toks.length || (!actHit && !isRetail)), picked: !!ov, alts: ranked.filter(x => x[0] !== top.id).slice(0, 3).map(x => { const p = profile(x[0]); return { id: p.id, name: p.n }; }), lines };
   }
 
   /* ---- working capital helpers: the same arithmetic the CMA data uses, with the two yardsticks named for the screen only ---- */

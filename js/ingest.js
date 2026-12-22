@@ -26,9 +26,9 @@ function csvRows(text) {
 function sheetRows(u8) { const wb = XLSX.read(u8, { type: 'array', cellDates: false }), out = []; wb.SheetNames.forEach(n => out.push({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }) })); return out; }
 function unzip(u8) { const cfb = XLSX.CFB.read(u8, { type: 'array' }), out = []; cfb.FileIndex.forEach((e, i) => { if (e.type === 2 && e.content && e.content.length) out.push({ name: cfb.FullPaths[i].replace(/^Root Entry\//, ''), data: new Uint8Array(e.content) }); }); return out; }
 function parseDate(s) {
-  s = String(s || '').trim(); let m = s.match(/(\d{1,2})[\/\-. ](\d{1,2}|[A-Za-z]{3,9})[\/\-. ,]+(\d{2,4})/); if (!m) return null;
+  s = String(s || '').trim(); const iso = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?!\d)/); let m = iso ? [iso[0], iso[3], iso[2], iso[1]] : s.match(/(?<!\d)(\d{1,2})[\/\-. ](\d{1,2}|[A-Za-z]{3,9})[\/\-. ,]+(\d{2,4})/); if (!m) return null;
   let mo = isNaN(m[2]) ? 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].slice(0, 3).toLowerCase()) / 3 + 1 : +m[2]; if (!(mo >= 1 && mo <= 12) || mo % 1) return null;
-  let yr = +m[3]; if (yr < 100) yr += 2000; const d = +m[1]; if (d < 1 || d > 31) return null;
+  let yr = +m[3]; if (yr < 100) yr += 2000; const d = +m[1]; if (d < 1 || d > new Date(Date.UTC(yr, mo, 0)).getUTCDate()) return null;
   return yr + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
 }
 const fyRange = fy => { const s = parseInt(fy, 10); return [s + '-04-01', (s + 1) + '-03-31']; };

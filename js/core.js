@@ -199,6 +199,8 @@ function loanSched(l, nY) {
   for (let y = 0; y < nY; y++) { Y[y].open = b; if (g0 >= y * 12 && g0 < (y + 1) * 12) Y[y].disb = amt; Y[y].close = Y[y].open + Y[y].disb - Y[y].prin; b = Y[y].close; }
   return { Y, rows };
 }
+/* the limits on partners' remuneration and interest: Sec 40(b) of the Income-tax Act 1961 up to 2025-26, Sec 35(e) of the Income-tax Act 2025 from 2026-27 (incometaxindia.gov.in) */
+const SEC40 = c => parseInt(c.fy, 10) >= 2026 ? 'Sec 35(e) of the Income-tax Act 2025 (Sec 40(b) of the 1961 Act)' : 'Sec 40(b) of the Income-tax Act 1961';
 function rem40b(bookProfit, newSlab) {
   const first = newSlab ? 600000 : 300000, min = newSlab ? 300000 : 150000;
   if (bookProfit <= 0) return min;
@@ -538,6 +540,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
   const amp = isProv ? 0.3 : 0.55, eJ = l => l.fix || l.lock ? eg : (1 + (isProv ? Math.max(-0.08, Math.min(0.08, xg * (1 + jit(l.id, amp)))) : xg * (1 + jit(l.id, amp)))) * ef, sJ = l => sf * (1 + jit(l.id, 0.012));
   const y = { label: fyLabel(c.fy, k), kind: A.prov && k === 1 ? 'Provisional' : 'Projected', idx: k, lines: [], fa: [], cap: {}, partners: [] };
   const linked = new Set(c.loans.filter(l => l.link && k >= (+l.fromYear || 0)).map(l => l.link));
+  const linkedKinds = new Set(c.loans.filter(l => l.link && k >= (+l.fromYear || 0)).map(l => l.kind));
   const cp = (l, amt, flow) => y.lines.push(Object.assign({}, l, { amt: exactItem(l) ? Math.round(amt * (flow ? fr : 1)) : rn(amt * (flow ? fr : 1)), src: 'proj', lock: false, fix: !!(l.fix || l.lock) }));
   const pPur = [], pDeb = [], pCred = [], pBank = [], pCash = [], cust = [], pOld = [], pOI = [];
   for (const l of prev.lines) {
@@ -547,7 +550,7 @@ function projectYear(c, prev, k, sch, tw, frac) {
       case 'sales': cp(l, l.amt * (prev.lines.filter(x => x.sec === 'sales').length > 1 ? sJ(l) : sf), 1); break;
       case 'income': cp(l, /^(fdInt|sbInt)$/.test(l.key || '') || INT_RE.test(l.label || '') || /^interest/i.test(l.label || '') ? l.amt : /^rent/i.test(l.label || '') ? l.amt * (1 + (+A.rentEsc || 0) / 100) : l.amt * sJ(l), 1); break; // interest follows the deposit (which is carried at the same balance), not the turnover
       case 'direct': cp(l, l.amt * sJ(l), 1); break;
-      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; if (oldInt(l)) { pOI.push(l); break; } if (/^professional tax$/i.test(l.label || '')) { y.lines.push(Object.assign({}, l, { src: 'proj', lock: false, rule: 'fixed' })); break; } /* a fixed yearly sum by law, paid in full early in the year: not grown, not spread */ cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : drvOf(l) === 'sales' ? l.amt * sJ(l) * ef : drvOf(l) === 'staff' ? l.amt * eJ({ id: 'staff', fix: l.fix, lock: l.lock }) : l.amt * eJ(l), 1); break; // selling costs follow the turnover; salaries, bonus and welfare move together
+      case 'indirect': if (/^(gstFee|itcWO|procFee|depBooks)$/.test(l.key || '')) break; if (oldInt(l)) { const lkk = l.key === 'intLoan' || l.lk === 'TL' ? 'TL' : l.key === 'intOD' || l.lk === 'OD' ? 'OD' : null; if (lkk && linkedKinds.has(lkk)) break; /* the loan is now worked from its own schedule (int:...): the book interest line is dropped so interest is not counted twice */ pOI.push(l); break; } if (!l.auto && /interest/i.test(l.label || '') && (l.key === 'intOD' || l.lk === 'OD' || ODRE.test(l.label || '')) && linkedKinds.has('OD')) break; /* same for the cash credit / OD: its interest comes from the loan entry */ if (/^professional tax$/i.test(l.label || '')) { y.lines.push(Object.assign({}, l, { src: 'proj', lock: false, rule: 'fixed' })); break; } /* a fixed yearly sum by law, paid in full early in the year: not grown, not spread */ cp(l, l.key === 'rent' ? l.amt * (1 + (+A.rentEsc || 0) / 100) * ef : drvOf(l) === 'sales' ? l.amt * sJ(l) * ef : drvOf(l) === 'staff' ? l.amt * eJ({ id: 'staff', fix: l.fix, lock: l.lock }) : l.amt * eJ(l), 1); break; // selling costs follow the turnover; salaries, bonus and welfare move together
       case 'purchases': pPur.push(l); break;
       case 'openStock': case 'closeStock': break;
       case 'debtors': pDeb.push(l); break;
@@ -610,7 +613,10 @@ function projectYear(c, prev, k, sch, tw, frac) {
           if (d1 < 0 && tot > Tmin) adj.forEach((l, i) => { l.amt = rn(l.amt - (l.amt - bd[i][0]) * -d1 / (tot - Tmin)); });
           else if (d1 > 0 && Tmax > tot) adj.forEach((l, i) => { l.amt = rn(l.amt + (bd[i][1] - l.amt) * d1 / (Tmax - tot)); });
           const rem = delta - (sum(adj.map(l => l.amt)) - tot), pl = y.lines.filter(l => l.sec === 'purchases' && l.amt > 0), pt = sum(pl.map(l => l.amt)), tgl = pl.length && pt + rem > pt * 0.3 ? pl : adj, tt = sum(tgl.map(l => l.amt)); let acc = 0;
-          if (rem && tgl.length && tt + rem > tt * 0.3) tgl.forEach((l, i) => { const v = i === tgl.length - 1 ? rem - acc : rn(rem * l.amt / tt); l.amt += v; acc += v; }); } } } }
+          if (rem && tgl.length && tt + rem > tt * 0.3) tgl.forEach((l, i) => { const v = i === tgl.length - 1 ? rem - acc : rn(rem * l.amt / tt); l.amt += v; acc += v; }); } } }
+    /* an association: the surplus does not fall below the previous year (rule 10): ordinary expense heads give up what they can within their own range, then the members' income carries the rest */
+    if (nat === 'A' && smooth && pr.np > 0) { const r0 = compute(y, c); let need = Math.ceil((pr.np - r0.np) / 10) * 10; if (need > 0) { const tot = sum(adj.map(l => l.amt)), Tmin = sum(bd.map(b => b[0])), cut = Math.min(need, Math.max(0, tot - Tmin)); if (cut > 0) { adj.forEach((l, i) => { l.amt = rn(l.amt - (l.amt - bd[i][0]) * cut / (tot - Tmin)); }); } const r1 = compute(y, c); need = Math.ceil((pr.np - r1.np) / 10) * 10; const inc = y.lines.filter(l => l.sec === 'income' && !l.nonop && l.amt > 0).sort((x, z) => z.amt - x.amt)[0]; if (need > 0 && inc && need <= inc.amt * 0.03) inc.amt += need; } }
+  }
   // capital / partners
   const earn = pr.partners.length ? sum(pr.partners.map(p => p.int + p.rem + p.share)) : pr.np;
   const dpBase = Math.min(0.5, Math.max(0.25, earn > 0 ? pr.draw / earn : 0.4)) + jit('draw', 0.03), dp = nat === 'A' ? 0 : blank(A.drawPct) ? dpBase : +A.drawPct / 100;
@@ -675,8 +681,10 @@ function agg(B, i) {
   a.cogs = r2(r.openStock + r.purchases + r.direct - r.closeStock);
   a.tlPrin = 0; a.tlDisb = 0; a.cmNext = 0;
   B.sch.forEach(({ l, s }) => { if (l.kind === 'OD' || i < (+l.fromYear || 0)) return; const yy = s.Y[i], nx = s.Y[i + 1]; if (yy) { a.tlPrin += yy.prin; a.tlDisb += yy.disb; } if (nx) a.cmNext += nx.prin; });
+  /* a loan that starts in the next year, but is already in the books: the amount due within 12 months is its first year's principal, not the run-off guess */
+  a.cmFromSch = 0; B.sch.forEach(({ l, s }) => { if (l.kind === 'OD' || !l.link || !(i < (+l.fromYear || 0)) || +l.fromYear !== i + 1) return; const nx = s.Y[i + 1]; if (nx) a.cmFromSch += nx.prin; });
   a.roPrin = 0; a.roNext = 0; L.forEach(l => { if (l.sec !== 'secured') return; const ro = l.ro || (oldLoan(l) ? R(l.amt / oldTenor(l.amt)) : 0); if (!ro) return; const p0 = i > 0 && l.ro ? B.Y[i - 1].lines.find(x => x.id === l.id) : null; if (p0) a.roPrin += Math.max(0, p0.amt - l.amt); a.roNext += Math.min(ro, l.amt); }); a.tlPrin += a.roPrin; a.cmNext += a.roNext; /* loans in the books without a schedule: the yearly run-off is debt service too */
-  a.cmNext = Math.min(a.cmNext, a.tl);
+  if (a.cmFromSch > 0) a.cmNext = Math.max(0, a.cmNext - a.roNext) + a.cmFromSch; a.cmNext = Math.min(a.cmNext, a.tl);
   a.ca = r2(a.debtors + a.stock + a.cash + a.bank); a.cl = r2(a.creditors + a.otherCL + a.od);
   a.pbdit = r2(a.np + a.dep + a.intTL + a.intOD);
   a.service = r2(a.tlPrin + a.intTL); a.accr = r2(a.np - a.nonOp + a.dep + a.intTL);
@@ -735,7 +743,7 @@ function audit(c, B) {
      bank balance and stock follow from the rest, so those are left out. */
   if (B.Y.length > 1) { const P = B.Y, lab = yy => (yy.kind === 'Provisional' ? 'Provisional ' : '') + yy.label, seen = new Map();
     const what = s => s === 'bank' ? 'bank account' : s === 'invest' ? 'deposit or investment' : s === 'debtors' ? 'customer balance' : s === 'curLiab' ? 'supplier balance or liability' : s === 'loansAdv' ? 'advance or deposit given' : /^(sales|income)$/.test(s) ? 'income head' : 'expense head';
-    P.forEach((yy, i) => yy.lines.forEach(l => { if (/^(secured|unsecured|openStock|closeStock|capital|cash)$/.test(l.sec) || l.sec === 'bank' || l.key === 'odAuto' || l.key === 'fdAuto' /* surplus moved to term deposits because the user ticked it */ || /^interest on .*deposit/i.test(l.label) /* follows the deposit */) return; const one = /^(sales|purchases)$/.test(l.sec), k = one ? l.sec : l.sec + '|' + String(l.label).trim().toLowerCase(); /* turnover and purchases are read as a whole, other heads by name */ if (!seen.has(k)) seen.set(k, { label: one ? (l.sec === 'sales' ? 'Sales' : 'Purchases') : l.label, sec: l.sec, on: P.map(() => false) }); if (Math.abs(+l.amt || 0) >= 1) seen.get(k).on[i] = true; }));
+    P.forEach((yy, i) => yy.lines.forEach(l => { if (/^(secured|unsecured|openStock|closeStock|capital|cash)$/.test(l.sec) || l.sec === 'bank' || l.key === 'odAuto' || /^int:/.test(l.key || '') || l.key === 'intLoan' || l.key === 'intOD' /* interest on a loan follows its schedule: the book line is replaced by the scheduled one, and ends with it */ || l.key === 'fdAuto' /* surplus moved to term deposits because the user ticked it */ || /^interest on .*deposit/i.test(l.label) /* follows the deposit */) return; const one = /^(sales|purchases)$/.test(l.sec), k = one ? l.sec : l.sec + '|' + String(l.label).trim().toLowerCase(); /* turnover and purchases are read as a whole, other heads by name */ if (!seen.has(k)) seen.set(k, { label: one ? (l.sec === 'sales' ? 'Sales' : 'Purchases') : l.label, sec: l.sec, on: P.map(() => false) }); if (Math.abs(+l.amt || 0) >= 1) seen.get(k).on[i] = true; }));
     const span = a => a.length > 2 && a.every((v, j) => !j || v === a[j - 1] + 1) ? lab(P[a[0]]) + ' to ' + lab(P[a[a.length - 1]]) : a.map(j => lab(P[j])).join(', ');
     const gaps = []; seen.forEach(s => { const yes = [], no = []; s.on.forEach((v, j) => (v ? yes : no).push(j)); if (yes.length && no.length) gaps.push(s.label + ' (' + what(s.sec) + '): shown in ' + span(yes) + ', not in ' + span(no)); });
     if (gaps.length) add('warn', gaps.length === 1 ? 'An item is not in every period' : gaps.length + ' items are not in every period', gaps.slice(0, 8).join('; ') + (gaps.length > 8 ? '; and ' + (gaps.length - 8) + ' more' : '') + '. This can be genuine, such as a new bank account or deposit opened, a new customer or supplier, or a head that has stopped. If so, keep the basis ready and add the name under Schedules; if not, correct the entry.'); }
@@ -777,9 +785,9 @@ function audit(c, B) {
   if (c.prior && !blank(c.prior.closeStock) && Math.abs(c.prior.closeStock - r.openStock) >= 1) add('warn', 'Opening stock differs from last year\'s closing stock', 'Books ' + inr(r.openStock) + ' vs prior-year closing ' + inr(c.prior.closeStock) + '.');
   if (c.prior && !blank(c.prior.capital) && Math.abs(c.prior.capital - r.capOpen) >= 1) add('warn', 'Opening capital differs from last Balance Sheet', 'Books ' + inr(r.capOpen) + ' vs prior-year closing capital ' + inr(c.prior.capital) + '.');
   if (st === 'partnership') {
-    r.partners.filter(p => p.intRate > 12).forEach(p => add('warn', 'Interest on capital above 12% - ' + p.name, 'Rate ' + p.intRate + '%. The excess over 12% simple interest is beyond the Sec 40(b) limit.'));
-    if (r.totRem > r.maxRem) add('warn', 'Partners\' remuneration exceeds Sec 40(b) limit', 'Paid ' + inr(r.totRem) + ' against a maximum of ' + inr(r.maxRem) + ' on book profit of ' + inr(r.bookProfit) + '.');
-    else if (r.partners.length) add('ok', 'Partners\' remuneration within Sec 40(b) limit', 'Paid ' + inr(r.totRem) + '; maximum ' + inr(r.maxRem) + ' on book profit of ' + inr(r.bookProfit) + '.');
+    r.partners.filter(p => p.intRate > 12).forEach(p => add('warn', 'Interest on capital above 12% - ' + p.name, 'Rate ' + p.intRate + '%. The excess over 12% simple interest is beyond the limit in ' + SEC40(c) + '.'));
+    if (r.totRem > r.maxRem) add('warn', 'Partners\' remuneration exceeds the limit in ' + SEC40(c), 'Paid ' + inr(r.totRem) + ' against a maximum of ' + inr(r.maxRem) + ' on book profit of ' + inr(r.bookProfit) + '.');
+    else if (r.partners.length) add('ok', 'Partners\' remuneration within the limit in ' + SEC40(c), 'Paid ' + inr(r.totRem) + '; maximum ' + inr(r.maxRem) + ' on book profit of ' + inr(r.bookProfit) + '.');
     const tr = sum(r.partners.map(p => p.ratio)); if (r.partners.length && Math.abs(tr - 100) > 0.01) add('err', 'Profit sharing ratios do not total 100%', 'Total is ' + tr + '%.');
   }
   (c.docs || []).forEach(d => { const F = k => { const f = (d.fields || []).find(f => f.k === k); return f ? f.v : null; };

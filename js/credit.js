@@ -1,10 +1,10 @@
 /* Fin Desk credit engine: schemes, project cost & means of finance, bank-norm optimiser, stress test */
 'use strict';
 const SCHEMES = {
-  general: { n: 'General MSME Bank Loan', margin: 25, wcMargin: 25, note: 'Standard bank margin: 25% on fixed assets and on working capital.' },
-  pmegp: { n: 'PMEGP', margin: 10, wcMargin: 10, note: 'Margin money subsidy 15% / 25% (general, urban / rural) or 25% / 35% (special category, urban / rural). Own contribution 10% (general) or 5% (special). Subsidy is held in a term deposit for 3 years and then adjusted against the loan; no interest is charged on that portion meanwhile. Ceiling on project cost: ₹ 50 lakh manufacturing, ₹ 20 lakh service.' },
+  general: { n: 'General MSME Bank Loan', margin: 25, wcMargin: 25, note: 'Typical bank margin: 25% on fixed assets and on working capital; the bank\'s own norm applies.' },
+  pmegp: { n: 'PMEGP', margin: 10, wcMargin: 10, note: 'Margin money subsidy 15% / 25% (general, urban / rural) or 25% / 35% (special category, urban / rural). Own contribution 10% (general) or 5% (special). Subsidy is held in a term deposit for 3 years and then adjusted against the loan; the interest treatment on that portion is as per the bank\'s practice (shown here as nil). Confirm the scheme\'s current validity and norms with the bank or KVIC. Ceiling on project cost: ₹ 50 lakh manufacturing, ₹ 20 lakh service.' },
   mudra: { n: 'PM Mudra Yojana (PMMY)', margin: 10, wcMargin: 10, note: 'Shishu up to ₹ 50,000 · Kishor up to ₹ 5 lakh · Tarun up to ₹ 10 lakh · Tarun Plus up to ₹ 20 lakh. Collateral-free.' },
-  cgtmse: { n: 'CGTMSE-covered Collateral-free Loan', margin: 25, wcMargin: 25, cgFee: 0.85, note: 'Collateral-free credit up to ₹ 5 crore under guarantee cover. Annual guarantee fee (default 0.85% of the outstanding, editable) is charged to the Profit & Loss side.' }
+  cgtmse: { n: 'CGTMSE-covered Collateral-free Loan', margin: 25, wcMargin: 25, cgFee: 0, note: 'Collateral-free credit up to ₹ 10 crore under guarantee cover (ceiling from 1 April 2025). Annual guarantee fee as per the bank\'s sanction (editable) is charged to the Profit & Loss side.' }
 };
 const mudraCat = v => v <= 0 ? '-' : v <= 50000 ? 'Shishu' : v <= 500000 ? 'Kishor' : v <= 1000000 ? 'Tarun' : v <= 2000000 ? 'Tarun Plus' : 'Above the Mudra ceiling of ₹ 20 lakh';
 function projDefaults(c) {
@@ -34,7 +34,7 @@ function meansOfFinance(c, B) {
   let subsidy = 0;
   if (subPct) { const cap = natureOf(c) === 'S' ? 2000000 : 5000000; subsidy = Math.min(R(Math.min(total, cap) * subPct / 100), tl || wcl); }
   if (p.scheme === 'mudra') { notes.push('Mudra category for a total loan of ₹ ' + inr(tl + wcl) + ': ' + mudraCat(tl + wcl) + '.'); if (tl + wcl <= 50000) notes.push('Shishu loans normally carry nil margin.'); }
-  if (p.scheme === 'cgtmse' && tl + wcl > 50000000) notes.push('Loan exceeds the ₹ 5 crore guarantee ceiling.');
+  if (p.scheme === 'cgtmse' && tl + wcl > 100000000) notes.push('Loan exceeds the ₹ 10 crore guarantee ceiling.');
   const own = total - tl - wcl - other;
   return { cost, F, W, total, tl, wcl, other, own, ownPct: total ? own / total * 100 : 0, subsidy, subPct, mF, mW, notes, scheme: S };
 }

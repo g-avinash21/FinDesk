@@ -79,7 +79,7 @@ input::placeholder{color:var(--faint)}input:hover,select:hover{border-color:var(
 input.num,td.num,.num{font-variant-numeric:tabular-nums}input.num{text-align:right;font-size:13.5px}
 input[type=checkbox]{width:15px;height:15px;padding:0;accent-color:var(--fg);box-shadow:none}
 input.bare{height:auto;border-color:transparent;background:transparent;padding:1px 4px;border-radius:3px}
-.panel{background:var(--surface);border:1px solid var(--hair);border-radius:12px;padding:20px 22px;margin-bottom:14px;overflow-x:auto}
+.panel{background:var(--surface);border:1px solid var(--hair);border-radius:12px;padding:20px 22px;margin-bottom:14px}
 .panel>h2{font-size:14px;font-weight:600;margin:0 0 14px}.panel>h2 .hint{margin-left:8px;font-weight:400}
 .panel h3{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:22px 0 6px}.panel h3 .hint{font-family:var(--mono);letter-spacing:-.02em;color:var(--fg);font-size:12.5px;text-transform:none;margin-left:6px;font-weight:400}
 .panel.err{border-color:var(--err);color:var(--err)}.err{color:var(--err)}
@@ -204,6 +204,18 @@ input[type=checkbox]{accent-color:var(--pri)}
 @media(max-width:1100px){.hd .tb,.wf{padding:0 12px}.wf-r .btn:not(.pri){display:none}}
 @media print{.hd{display:none}}
 .fbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:40;display:flex;gap:8px;padding:8px 10px;background:var(--surface,#fff);border:1px solid var(--hair2,#C9CFD9);border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.18)}.fbar .btn{box-shadow:none}@media print{.fbar{display:none}}
+.cols>*,.two>*{min-width:0}
+/* Review fixes (22 Dec 2026) */
+:root:not([data-theme=dark]){--faint:#6B7280}
+input::placeholder{color:var(--mute);opacity:.85}
+[data-theme=dark]{--err:#F2928A;--ok:#7BC48A}
+.wrap,.wrap.narrow{max-width:1280px}.wrap:has(.split){max-width:1560px}
+.sp-h{background:var(--hair2)}.sp-h:hover{background:var(--pri2)}
+.fbar{background:var(--surface)}main{padding-bottom:84px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.grid>*{align-content:start}
+.panel>h2+.bar,.panel>h2+.hint{margin-top:10px}
+@media print{.panel{border:0}.pill,.seg,.lnk{display:none}}
 </style>
 </head>
 <body>
