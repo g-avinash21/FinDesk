@@ -64,3 +64,11 @@ These apply to every change, whichever Claude model or plan is used.
 28. The screen is redrawn after every change, so refresh keeps the cursor (focusKeep, focusBack in js/ui.js): Tab moves to the next field and one click on another field is enough.
 29. There is one Optimise button (in repBtns, shown on CMA data and the Project report, beside the PDF buttons). ACT.optimize first adds projected years up to the last instalment (never beyond 10), then runs optimize (rule 23), takes everything back if a check fails, and records a checklist in optLog.list. It never invents capital or changes a loan that is running: what needs a real change is listed with the amount. Undo also restores the number of years.
 30. Section references follow the year (SEC40 in js/core.js): up to 2025-26 "Sec 40(b), Income-tax Act 1961"; from 2026-27 "Sec 35(e), Income-tax Act 2025 (Sec 40(b) of the 1961 Act)". Depreciation wording: Sec 32 (1961 Act) / Sec 33 (Act 2025). Scheme figures (CGTMSE ceiling ₹ 10 crore from 1 Apr 2025; fee as per the bank's sanction) are checked against official sources before they are changed. A loan linked to a books balance is worked from its schedule: the book interest line for it is dropped in projected years (no double interest).
+
+## Commit identity (who gets the credit)
+
+- Only two identities may appear on a commit, as author, committer or co-author:
+  - the owner: `g-avinash21 <357662514+g-avinash21@users.noreply.github.com>`
+  - Claude: `Claude <noreply@anthropic.com>`
+- Never make up an email. `noreply@users.noreply.github.com` belongs to a stranger on GitHub, who was then listed as a contributor (Dec 2026).
+- Before the first commit, run `git config user.email` and check it. The "Commit identity" workflow fails if any other email is pushed.
