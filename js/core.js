@@ -651,6 +651,13 @@ function buildYears(c, tw) {
   const stress = !!(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate);
   for (let k = 1; k <= n; k++) { const yk = projectYear(c, Y[k - 1], k, sch, tw); if (A.projEdit && A.projOv && A.projOv[k] && !stress) typedYear(c, yk, A.projOv[k]); Y.push(yk); } /* a figure typed for a projected year (only when switched on) replaces the calculated one; the next year is built on it */
   const pm = provMonthsOf(c); let part = null; if (A.prov && n && pm >= 1 && pm < 12) part = projectYear(c, Y[0], 1, sch, tw, pm / 12);
+  /* the part-year (to the last month-end) follows the full provisional year: its profit is not below that year's profit for the months gone (rule 10); ordinary expense heads give up what they can, then purchases */
+  if (part && !stress && Y[1] && Y[1].r) { try { part.r = compute(part, c); const want = Math.round(Y[1].r.np * pm / 12 / 10) * 10; let need = want - part.r.np;
+    if (need > 0) { const keep = part.lines.map(l => Object.assign({}, l)), adj = part.lines.filter(l => l.sec === 'indirect' && !l.auto && !l.fix && !l.rule && l.amt > 0 && !/interest|depreciation/i.test(l.label || '')), tot = sum(adj.map(l => l.amt)), cut = Math.min(need, tot * 0.2);
+      if (cut > 0) { adj.forEach(l => { l.amt = rn(l.amt - l.amt * cut / tot); }); } part.r = compute(part, c); need = want - part.r.np;
+      if (need > 0) { const pl = part.lines.filter(l => l.sec === 'purchases' && l.amt > 0), pt = sum(pl.map(l => l.amt)), c2 = Math.min(need, pt * 0.05); if (c2 > 0) pl.forEach(l => { l.amt = rn(l.amt - l.amt * c2 / pt); }); }
+      rebalance(part, c); part.r = compute(part, c);
+      if (!(Math.abs(part.r.diff) < 0.5)) { part.lines = keep; rebalance(part, c); part.r = compute(part, c); } } } catch (e) { } }
   // provisional period: figures typed from the actual books replace the calculated ones (only when the switch is on); the bank balance then balances
   if (part && A.provEdit && A.provOv && !(tw.sales || tw.exp || tw.gp || tw.dc || tw.rate)) { let ch = 0;
     part.lines.forEach(l => { const v = A.provOv[l.id]; if (blank(v) || l.src === 'plug' || l.key === 'odAuto' || l.sec === 'openStock') return; part.calc = part.calc || {}; part.calc[l.id] = l.amt; l.amt = r2(+v || 0); l.src = 'actual'; ch++; });

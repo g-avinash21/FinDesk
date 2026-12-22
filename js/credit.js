@@ -118,9 +118,11 @@ function cashSeries(c, B) { // project cash flows for payback / NPV / IRR
   const cost = m.total || agg(B, 0).fa + Math.max(0, agg(B, 0).ca - agg(B, 0).cl);
   const last = yrs[yrs.length - 1], term = last ? last.fa + Math.max(0, last.debtors + last.stock - last.creditors - last.otherCL) : 0;
   const cf = [-cost].concat(yrs.map((a, i) => a.accr + (i === yrs.length - 1 ? term : 0)));
-  let cum = 0, pay = null; yrs.forEach((a, i) => { const acc = a.np + a.dep; if (pay == null && cum + acc >= cost && acc > 0) pay = i + (cost - cum) / acc; cum += acc; });
+  let cum = 0, pay = null; yrs.forEach((a, i) => { const acc = a.accr; if (pay == null && cum + acc >= cost && acc > 0) pay = i + (cost - cum) / acc; cum += acc; });
   const disc = (+c.assum.disc || 12) / 100;
-  return { yrs, cost, cf, term, payback: pay, npv: cost ? npv(disc, cf) : null, irr: cost > 0 ? irr(cf) : null, disc };
+  /* with no new fixed assets and no term loan the investment is only extra working capital, while the cash flows are the whole unit's: payback, NPV and IRR would not be like for like, so they are left out */
+  const m2 = m; const incr = !(m2.F > 0) || (p.bizMode !== 'new' && !(m2.tl > 0) && !B.Y[0].synth && !(p.cost && p.cost.length));
+  return { yrs, cost, cf, term, payback: incr ? null : pay, npv: !incr && cost ? npv(disc, cf) : null, irr: !incr && cost > 0 ? irr(cf) : null, disc, incr };
 }
 function stress(c) {
   return [['Base case', {}], ['Revenue lower by 10%', { sales: .9 }], ['Direct cost higher by 10%', { dc: 1.1 }], ['Interest rate higher by 1%', { rate: 1 }]].map(([n, tw]) => {
