@@ -639,17 +639,18 @@ const SCHEME_TEXT = {
   }
 };
 
-/* Statutory checklist. `when` rules: all, gst, trade, food, mfg, power, prof, shop, pt, aop. */
+/* Statutory checklist. t = plain words shown; law = reference only, never shown. `when` rules: all, gst, trade, food, mfg, fact, emp, power, prof, shop, pt, aop. */
 const STATUTORY = [
-  { k: 'udyam', t: 'Udyam registration', when: 'all', d: 'Udyam registration of the enterprise is obtained, or will be obtained before the loan is disbursed.' },
-  { k: 'pan', t: 'PAN', when: 'all', d: 'PAN of the proprietor or of the entity is available and is linked with the bank account.' },
-  { k: 'gst', t: 'GST registration', when: 'gst', d: 'GST registration is obtained where applicable, and returns are filed regularly.' },
+  { k: 'udyam', t: 'Udyam registration', law: 'Notification S.O. 2119(E) dated 26 June 2020', when: 'all', d: 'Udyam registration of the enterprise is obtained, or will be obtained before the loan is disbursed.' },
+  { k: 'pan', t: 'PAN', law: 'Section 262, Income-tax Act, 2025; Section 139A of the 1961 Act', when: 'all', d: 'PAN of the proprietor or of the entity is available and is linked with the bank account.' },
+  { k: 'gst', t: 'GST registration', law: 'Sections 22 and 24, CGST Act, 2017', when: 'gst', d: 'GST registration is obtained where applicable, and returns are filed regularly.' },
   { k: 'trade', t: 'Trade licence', when: 'trade', d: 'Trade licence from the local body (gram panchayat, municipality or city corporation) is obtained and renewed for the current year.' },
-  { k: 'shop', t: 'Shops and establishments registration', when: 'shop', d: 'The establishment is registered under the Shops and Commercial Establishments Act of the State, where applicable.' },
-  { k: 'pt', t: 'Profession tax registration', when: 'pt', d: 'Profession tax enrolment or registration under the law of the State is obtained, where applicable, and the tax is paid for the current year.' },
-  { k: 'fssai', t: 'FSSAI registration / licence', when: 'food', d: 'Food safety (FSSAI) registration or licence is obtained for handling, making or selling food items.' },
-  { k: 'kspcb', t: 'Pollution Control Board consent', when: 'mfg', d: 'Consent for establishment and consent for operation from the State Pollution Control Board is obtained, where applicable to the activity.' },
-  { k: 'factory', t: 'Factory licence', when: 'mfg', d: 'Factory licence under the Factories Act, 1948 (or the labour code that replaces it, once in force) is obtained, where the unit is covered.' },
+  { k: 'shop', t: 'Shops and establishments registration', law: 'Section 4, Karnataka Shops and Commercial Establishments Act, 1961', when: 'shop', d: 'The establishment is registered under the Shops and Commercial Establishments Act of the State, where applicable.' },
+  { k: 'pt', t: 'Profession tax registration', law: 'Section 5, Karnataka Tax on Professions, Trades, Callings and Employments Act, 1976', when: 'pt', d: 'Profession tax enrolment or registration under the law of the State is obtained, where applicable, and the tax is paid for the current year.' },
+  { k: 'fssai', t: 'FSSAI registration or licence', law: 'Section 31, Food Safety and Standards Act, 2006', when: 'food', d: 'Food safety (FSSAI) registration or licence is obtained for handling, making or selling food items.' },
+  { k: 'kspcb', t: 'Pollution Control Board consent, unless the activity is exempt', law: 'Section 25, Water Act, 1974 and Section 21, Air Act, 1981', when: 'mfg', d: 'Consent for establishment and consent for operation from the State Pollution Control Board is obtained, where applicable to the activity.' },
+  { k: 'factory', t: 'Factory licence, if the unit is covered', law: 'Section 79, Occupational Safety, Health and Working Conditions Code, 2020', when: 'fact', d: 'Factory licence is obtained, where the unit is covered.' },
+  { k: 'pf', t: 'Provident fund and ESI registration, where the number of employees calls for it', law: 'Code on Social Security, 2020', when: 'emp', d: 'Registration for provident fund and employees state insurance is obtained, where the unit is covered.' },
   { k: 'power', t: 'Electricity sanction', when: 'power', d: 'Power connection of the required load is sanctioned by {ES}, or an application for it has been made.' },
   { k: 'prof', t: 'Professional registration', when: 'prof', d: 'The professional holds a valid registration or certificate of practice from the body that regulates the profession.' },
   { k: 'aop', t: 'Registration of the association / trust deed', when: 'aop', d: 'The association or trust is registered, and its bye-laws or trust deed and the list of present office bearers are available.' }

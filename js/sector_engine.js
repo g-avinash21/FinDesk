@@ -15,7 +15,7 @@ const SECTOR = (() => {
   const an = w => (/^(?:[aeio]|u(?!ni|se|su)|hour|honest)/i.test(w) ? 'an ' : 'a ') + w;
   const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   const lowerFirst = s => s && !/^[A-Z]{2}/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
-  const join = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const join = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + (a.some(x => / and /.test(x)) ? (a.length > 2 ? ', and ' : ' as well as ') : ' and ') + a[a.length - 1];
   const pl = w => { const n = nl(); if (n) { try { const t = n(w).nouns().toPlural().text(); if (t) return t; } catch (e) { } } return /(s|x|ch|sh)$/.test(w) ? w + 'es' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's'; };
   const past = w => { const n = nl(); if (n) { try { const t = n('they ' + w).verbs().toPastTense().text().replace(/^they\s+/i, ''); if (t) return t; } catch (e) { } } return /e$/.test(w) ? w + 'd' : w + 'ed'; };
   const fmtN = x => (typeof inr === 'function' ? inr(x) : String(Math.round(x)));
@@ -64,12 +64,18 @@ const SECTOR = (() => {
     const text = ' ' + A.toks.join(' ') + ' ', ltext = ' ' + A.lemmas.join(' ') + ' ', ntext = ' ' + N.toks.join(' ') + ' ';
     let actHit = false;
     ARCH().forEach(a => a.kw.split('|').forEach(k => { k = k.trim(); if (k.length < 3) return; const w = k.split(' ').length, hit = (tx, m) => { if (tx.indexOf(' ' + k + ' ') >= 0 || tx.indexOf(' ' + k + 's ') >= 0) { add(a.id, m * (2 + w) + k.length / 10, k); if (m === 3) actHit = true; } else if (w === 1 && tx.indexOf(k) >= 0 && k.length > 4) { add(a.id, m * 1.2, k); if (m === 3) actHit = true; } }; hit(text, 3); hit(ltext, 3); hit(ntext, 0.7); }));
+    /* the line of work named in the activity (js/sector_text.js) places it when no keyword of a sector does */
+    if (!actHit && typeof SEC_SUB !== 'undefined' && act) SEC_SUB.forEach(x => { if (x.ar[0] !== 'whole' && x.ar[0] !== 'retail' && x.re.test(act)) { x.ar.forEach(a => add(a, 9, x.n)); actHit = true; } });
+    if (/\b(gold|jewel\w*) loans?\b|\bpawn/i.test(act)) add('fin', 30, 'mode'); if (/\b(cnc|vmc|lathe|machine shop|machining)\b/i.test(act)) add('engg', 30, 'mode'); if (/\b(cable tv|broadband|internet service)/i.test(act)) add('ict', 30, 'mode'); if (/\b(tent house|shamiana|pandal)/i.test(act)) { add('realty', 30, 'mode'); actHit = true; }
+    if (/\btea (stall|shop)\b|\b(ice ?cream|milk|juice|tea|coffee) parlour\b/i.test(act)) add('hotel', 45, 'mode'); if (/\bsales\b/i.test(act) && !/manufact|making|process|mill|produc|grow|farm/i.test(act)) add('retail', 20, 'mode');
     const I = index(); const q = (A.toks.length ? A.toks : N.toks);
     if (I.fuse && q.length) { q.filter(w => w.length > 3).forEach(w => I.fuse.search(w).slice(0, 5).forEach(r => add(r.item.id, (1 - r.score) * 1.5, r.item.t))); if (q.length > 1) I.fuse.search(q.join(' ')).slice(0, 4).forEach(r => add(r.item.id, (1 - r.score) * 4, r.item.t)); }
     { const hd = A.toks[A.toks.length - 1]; if (hd && hd.length > 3) ARCH().forEach(a => { if (a.kw.split('|').some(k => k.trim() === hd || k.trim() + 's' === hd)) add(a.id, 4, 'head'); }); }
     /* how the goods are sold decides between the two trading profiles, whatever the goods are */
-    const rawT = (' ' + String(act).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ') + ' '), isRetail = / (retail|retailer|shop|shops|store|stores|showroom|supermarket|outlet|vendor|stall) /.test(rawT + text + ltext);
-    if (isRetail) add('retail', 30, 'mode'); if (/ (wholesale|wholesaler|distributor|distribution|stockist|merchant|trading|trader|agency) /.test(text + ltext) && !isRetail) add('whole', 30, 'mode');
+    const rawT = (' ' + String(act).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ') + ' '), isRetail = / (retail|retailer|shop|shops|store|stores|showroom|supermarket|outlet|vendor|stall) /.test(rawT + text + ltext) && !/\b(machine|fabrication|job|body|repair|barber|tailor\w*|welding|xerox) shop/i.test(act);
+    if (isRetail) add('retail', 45, 'mode'); const svc = /\b(security|detective|insurance|travels?|tours?|advertis\w*|marketing|event|placement|recruit\w*|man ?power|staffing|courier|real estate|property|house ?keeping|collection)\b[^,;]{0,20}\bagenc/i.exec(act);
+    if (svc) { const w = svc[1].toLowerCase(), to = /insur|collection/.test(w) ? 'fin' : /travel|tour/.test(w) ? 'personal' : /courier/.test(w) ? 'logi' : /estate|property/.test(w) ? 'realty' : /marketing/.test(w) && /digital|online|seo|social/i.test(act) ? 'ict' : 'prof'; add(to, 30, 'mode'); actHit = true; }
+    if ((/ (wholesale|wholesaler|distributor|distribution|stockist|merchant|trading|trader) /.test(text + ltext) || (/ agency /.test(text + ltext) && !svc) || (/\bdealers?\b/i.test(act) && !/scrap|manufactur/i.test(act))) && !isRetail) add('whole', 30, 'mode');
     const nat = (() => { try { return natureOf(c); } catch (e) { return ''; } })(); if (nat) ARCH().forEach(a => { if (score.has(a.id) && a.nat === nat) add(a.id, 1.2); });
     const ranked = [...score.entries()].sort((x, y) => y[1].s - x[1].s); let top = ov || (ranked[0] && profile(ranked[0][0]));
     const conf = ov ? 1 : ranked.length ? Math.min(1, ranked[0][1].s / 12) : 0;
@@ -103,17 +109,44 @@ const SECTOR = (() => {
   const pick = (R, a) => a[Math.floor(R() * a.length)];
 
   /* ---- the five sections ---- */
+  /* second layer (js/sector_text.js): the line of work named in the activity, the registrations with their law, and more wording */
+  const subOf = (c, id) => { const t = String((c && c.activity) || ''); return typeof SEC_SUB === 'undefined' || !t ? [] : SEC_SUB.filter(x => x.ar.indexOf(id) >= 0 && x.re.test(t)); };
+  function laws(c, rs) {
+    const res = rs || resolve(c), t = String((c && c.activity) || ''); if (typeof SEC_LAW === 'undefined' || (res.weak && !subOf(c, res.id).length)) return [];
+    return SEC_LAW.filter(x => x.ar.indexOf(res.id) >= 0 && (!x.re || x.re.test(t)) && !(x.not && x.not.test(t))).map(x => x.t);
+  }
+  const some = (R, a, n) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)), x = b[i]; b[i] = b[j]; b[j] = x; } return b.slice(0, n); };
+  const FR = {
+    dem: ['Demand in this line rests on {x}.', 'What brings business to a unit of this kind is mainly {x}.', 'The main sources of demand in this field are {x}.', 'Sales in this field are usually supported by {x}.', 'The need for such work comes chiefly from {x}.', 'Behind the demand in this field are {x}.'],
+    site: ['Premises for this kind of work call for {x}.', 'In choosing or laying out the premises, what matters most in this field is {x}.', 'The place of work should offer {x}.', 'A suitable location for this work has {x}.', 'The usual needs of the premises in this field are {x}.', 'Work of this kind is best done where there is {x}.'],
+    site2: ['It also helps to have {x}.', 'Next in importance come {x}.', 'Other points to look at are {x}.', 'Among the other needs are {x}.'],
+    qual: ['Good practice in this field covers {x}.', 'Quality and safety in this work depend on {x}.', 'The standard of work is kept up by {x}.', 'Customers and inspecting officers look for {x}.', 'The practices that count most here are {x}.', 'Sound working in this field rests on {x}.'],
+    ck: ['In {s}, the points to be checked most closely are {x}.', 'For {s} in particular, attention goes to {x}.', 'The checks that matter most in {s} are {x}.', 'Regular checks in {s} cover {x}.'],
+    ctl: ['The records that tell the most about a unit of this kind are those of {x}.', 'Control over this work comes from regular records of {x}.', 'Month by month, the figures worth watching are {x}.', 'A simple register for each of these keeps the work under control: {x}.', 'The working of the unit can be followed through records of {x}.', 'For the owner and the bank alike, the useful records are {x}.'],
+    ctl2: ['Reading them together with the stock and dues statement shows early where money is getting held up.', 'Kept up to date, they support the statements given to the bank.', 'They also make it easier to compare actual results with the projections in this report.', 'Any large change from one month to the next can then be looked into at once.', 'They show in good time whether the unit is keeping to the projections.']
+  };
+  const say = (R, k, x, s) => pick(R, FR[k].filter(y => k !== 'qual' || !/^Customers/.test(y) || s !== 'assoc')).replace('{s}', s || '').replace('{x}', () => join(x));
+
   function draft(c, ctx) {
-    const res = resolve(c), P = res.arch, A = ctx.A, a1 = A[Math.min(1, A.length - 1)], aL = A[A.length - 1], seed = ctx.seed != null ? ctx.seed : 1, nw = !!ctx.nw;
+    const res = resolve(c), sp = res.id === 'edu' && typeof SEC_SPLIT !== 'undefined' ? SEC_SPLIT[SEC_HEALTH.test(String(c.activity || '')) ? 'health' : 'school'] : null, P0 = sp ? Object.assign({}, res.arch, sp) : res.arch, subs = subOf(c, P0.id), uni = k => subs.reduce((a, x) => a.concat(x[k].filter(y => a.indexOf(y) < 0)), []);
+    const P = subs.length ? Object.assign({}, P0, { in: uni('in'), cx: uni('cx'), pr: subs.length === 1 ? subs[0].pr : P0.pr }) : P0, X = res.weak && !subs.length ? null /* activity not understood: say less, never guess */ : (sp && sp.tx) || (typeof SEC_TXT !== 'undefined' && SEC_TXT[P0.id]) || null, A = ctx.A, a1 = A[Math.min(1, A.length - 1)], aL = A[A.length - 1], seed = ctx.seed != null ? ctx.seed : 1, nw = !!ctx.nw;
     const nm = c.name || 'The unit'; let act = ''; try { act = typeof actPhrase === 'function' ? actPhrase(c.activity || P.n, nw) : 'engaged in the business of ' + res.phrase; } catch (e) { act = 'engaged in the business of ' + res.phrase; }
-    const base = { ind: P.n, cycle_a: P.cy, seas_c: cap(P.se) + '.', seas_s: P.se + '.', seas_l: P.se, $nm: nm, $act: act, $phr: res.phrase };
-    const mk = key => { const R = stream(seed, P.id, key), o = Object.assign({}, base); const i1 = Math.floor(R() * P.in.length); o.inp1 = P.in[i1]; o.inp2 = P.in[(i1 + 1 + Math.floor(R() * (P.in.length - 1 || 1))) % P.in.length]; const c1 = Math.floor(R() * P.cx.length); o.cpx1 = P.cx[c1]; o.cpx2 = P.cx[(c1 + 1 + Math.floor(R() * (P.cx.length - 1 || 1))) % P.cx.length]; o.steps = join(P.pr); return { R, o }; };
+    const base = { ind: P.n, cycle_a: String(P.cy).replace('defensive', 'steady').replace('cyclical', 'tied to the business cycle'), seas_c: cap(P.se) + '.', seas_s: P.se + '.', seas_l: P.se, $nm: nm, $act: act, $phr: subs.length === 1 && P0.nat !== 'T' ? subs[0].n : res.phrase };
+    if (P0.id === 'assoc') Object.assign(base, { $act: 'formed to look after the common interests of its members', infl: 'Its income comes from its members, so the work depends on dues being paid on time.', pr3: 'The services are planned around the needs of the members and the budget they approve.' });
+    const mk = key => { const R = stream(seed, P.id, key), o = Object.assign({}, base); const rest = (L, k) => some(R, L.slice(1), 1)[0] || L[0], the = x => /^(the|a|an) /.test(x) ? x : 'the ' + x; /* the first of each list is the main one, so it is always named */
+      o.inp1 = P.in[0]; o.inp2 = rest(P.in); o.cpx1 = the(P.cx[0]); o.cpx2 = the(rest(P.cx)); o.steps = join(P.pr); return { R, o }; };
     const out = { res, verify: [] };
     /* 2. industry structure, demand drivers, macro elasticity */
-    { const { R, o } = mk('ind'); out.secInd = expand(pick(R, SEC_GRAM.secInd), o, R); }
+    { const { R, o } = mk('ind'); out.secInd = expand(pick(R, SEC_GRAM.secInd), o, R); if (X) { const r2 = stream(seed, P.id, 'dem'); out.secInd += ' ' + (P0.id === 'assoc' ? 'The work of the association rests on ' + join(some(r2, X.dem, 3)) + '.' : say(r2, 'dem', some(r2, X.dem, 3))); } }
     /* 3. process, delivery and capacity, with the clearances usual in the field */
     { const { R, o } = mk('proc'); let t = expand(pick(R, SEC_GRAM.secProc), o, R); const cl = P.cl.slice(0, 4);
-      t += ' ' + pick(R, ['Registrations and clearances usually needed in this field include ', 'In this field the registrations and clearances commonly looked for are ', 'The permissions that normally go with this kind of work are ']) + join(cl) + '; the list under statutory registrations shows those that apply to this unit.'; out.secProc = t; }
+      if (!laws(c, res).length) t += ' ' + pick(R, ['Registrations and clearances usually needed in this field include ', 'In this field the registrations and clearances commonly looked for are ', 'The permissions that normally go with this kind of work are ']) + join(cl) + '; the list under statutory registrations shows those that apply to this unit.'; out.secProc = t; }
+    /* premises; quality and safety; records: what the field calls for, never a claim about the unit */
+    if (X) {
+      { const R = stream(seed, P.id, 'site'), a = some(R, X.site, 5); out.secSite = say(R, 'site', a.slice(0, 3)) + ' ' + say(R, 'site2', a.slice(3, 5)); }
+      { const R = stream(seed, P.id, 'qual'); out.secQual = say(R, 'qual', some(R, X.qual, 3), P0.id) + (subs.length && subs.length < 3 ? ' ' + subs.map(x => say(R, 'ck', some(R, x.ck, 3), x.n)).join(' ') : ''); }
+      { const R = stream(seed, P.id, 'ctl'); out.secCtl = say(R, 'ctl', some(R, X.ctl, 3)) + ' ' + pick(R, FR.ctl2); }
+    }
     /* 4. working capital cycle and finance tested by the two yardsticks */
     const dy = a1 ? days(a1) : { stock: 0, rec: 0, pay: 0 }; const stockLo = P.rm[0] + P.wip[0] + P.fg[0], stockHi = P.rm[1] + P.wip[1] + P.fg[1];
     const fl = { stock: band(dy.stock, stockLo, stockHi), rec: band(dy.rec, P.rec[0], P.rec[1]), pay: band(dy.pay, P.pay[0], P.pay[1]) };
@@ -137,15 +170,15 @@ const SECTOR = (() => {
       if (bm.maxTol != null) { const hi = bm.maxTol > P.tol, un = a1 && a1.unsecured > 0; s.push('Outside liabilities stand at ' + x2(bm.maxTol) + ' times net worth at their highest' + (hi ? ', which is above what is usual for this field' + (un ? '; part of this is money from the ' + (ctx.who || 'promoter') + ' and others that is left in the business for the long term, and it will be kept there during the currency of the loan' : '; it is expected to come down as profits are kept in the business') + '.' : ', which is within what is usual for this field.')); }
       out.secRatio = s.join(' '); }
     /* 6. risk and mitigant matrix: the field's own pairs, then those the unit's figures call for */
-    { const R = stream(seed, P.id, 'mx'), rows = P.rk.map(x => [cap(x[0]), cap(x[1])]);
+    { const R = stream(seed, P.id, 'mx'), rows = P.rk.slice(0, 2).map(x => [cap(x[0]), cap(x[1])]), more = P.rk.slice(2).concat(X ? X.rk : []).map(x => [cap(x[0]), cap(x[1])]);
       if (fl.rec === 'above') rows.push(['Slow collection from customers', 'Credit limits for each customer, monthly follow-up and a list of dues by age']);
       if (fl.stock === 'above') rows.push(['Stock held for longer than usual', 'Monthly stock review and clearance of slow-moving items']);
       if (ctx.ds && ctx.ds.rows && ctx.ds.rows.length && ctx.ds.min < P.dscr) rows.push(['Thin debt cover in the early years', 'Moratorium on the term loan and a plan to raise utilisation step by step']);
-      const sh = rows.slice(0, 2).concat(rows.slice(2).sort(() => R() - 0.5)); out.secMatrix = sh.slice(0, 6); out.secMitig = 'Credit mitigants: ' + join(P.mt) + '.'; }
+      out.secMatrix = rows.concat(some(R, more, more.length)).slice(0, 6); out.secMitig = 'Credit mitigants: ' + join(P.mt) + '.'; }
     /* what to check before use: none of this is printed */
     out.verify.push('Sector profile "' + P.n + '" (ISIC Rev.4 section ' + (res.isic.sec || '-') + (res.isic.divs.length ? ', division ' + res.isic.divs.map(x => x.div).join(', ') : '') + '). Its holding days, margin bands, debt-cover, current-ratio and outside-liabilities references are indicative; confirm them against the bank\'s own norms and the unit\'s history before relying on the sector comments');
     if (res.weak) out.verify.push('The sector was matched on weak evidence; choose the sector in the report set-up if it is not right (closest: ' + [P.n].concat(res.alts.map(x => x.name)).slice(0, 3).join('; ') + ')');
     return out;
   }
-  return { resolve, draft, nayak, tandon, days, profile, tokens, expand, rng, hash };
+  return { resolve, draft, laws, subOf, nayak, tandon, days, profile, tokens, expand, rng, hash };
 })();
