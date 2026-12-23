@@ -217,11 +217,15 @@ function priorFromPairs(pairs) {
 
 /* ---------- Tally: ledger rows -> books ---------- */
 const TGROUP = { 'sales accounts': 'sales', 'purchase accounts': 'purchases', 'direct expenses': 'direct', 'direct incomes': 'income', 'indirect expenses': 'indirect', 'indirect incomes': 'income', 'secured loans': 'secured', 'bank od a/c': 'secured', 'bank occ a/c': 'secured', 'unsecured loans': 'unsecured', 'loans (liability)': 'unsecured', 'sundry creditors': 'creditors', 'duties & taxes': 'duties', 'provisions': 'curLiab', 'current liabilities': 'curLiab', 'fixed assets': 'fa', 'investments': 'invest', 'stock-in-hand': 'stock', 'deposits (asset)': 'loansAdv', 'loans & advances (asset)': 'loansAdv', 'sundry debtors': 'debtors', 'cash-in-hand': 'cash', 'bank accounts': 'bank', 'current assets': 'loansAdv', 'capital account': 'capital', 'reserves & surplus': 'capital', 'suspense a/c': 'suspense', 'misc. expenses (asset)': 'loansAdv', 'branch / divisions': 'loansAdv' };
-function tallyToBooks(c, led, stock) { // led: [{name, parent, primary, open, close}] with Dr positive
+/* Ledgers under Capital Account that are the owner's own spending (LIC, health insurance, income tax paid, medical, property tax and the like) are drawings, never partners */
+const PERSONAL_LED = /\b(lic|life insurance|health insurance|mediclaim|medical|income[- ]?tax|tax paid|property tax|house tax|school|tuition|college|donation|personal|household|insurance|premium|ppf|nps|sukanya|ulip|jewel|gold)\b/i;
+function tallyToBooks(c, led, stock, plStock) { // led: [{name, parent, primary, open, close}] with Dr positive; stock: the stock items; plStock: opening and closing stock from Tally's Profit & Loss
   const y = { label: c.fy, lines: [], fa: [], cap: { open: 0, add: 0, draw: 0 }, partners: [] }, add = (sec, label, amt, key) => y.lines.push({ id: uid(), sec, label, amt: r2(amt), src: 'tally', key: key || keyOf(sec, label) });
-  let cred = 0, deb = 0, duties = 0, depBooks = 0, n = 0; const faL = [], capL = [], part = statusOf(c) === 'partnership';
-  const tg = s => TGROUP[String(s || '').toLowerCase().trim()];
-  led.forEach(l => { const g = tg(l.grp) || tg(l.parent) || tg(l.primary), cl = +l.close || 0, op = +l.open || 0; if (!g || (!cl && !op)) return; n++;
+  let cred = 0, deb = 0, duties = 0, depBooks = 0, n = 0, cashT = 0; const faL = [], capL = [], unm = [], part = statusOf(c) === 'partnership', tk = {}, stk = { has: false, open: 0, close: 0 }; let plL = null, diffL = null;
+  const tg = s => TGROUP[String(s || '').toLowerCase().trim()], isPL = l => /^\s*profit\s*(&|and)\s*loss\s*a\/?c/i.test(l.name || ''), isDiff = l => /diff(erence)?\.?\s+in\s+opening/i.test(l.name || '');
+  led.forEach(l => { if (isPL(l)) { plL = l; return; } /* Profit & Loss A/c: its closing balance already holds this year's profit and the stock change, so it is never added; only its opening balance (surplus brought forward) goes to capital */
+    if (isDiff(l)) { diffL = l; return; } /* Tally's own "Difference in opening balances" is a balancing entry, not a ledger of the books: it is reported, never posted */
+    const g = tg(l.grp) || tg(l.parent) || tg(l.primary), cl = +l.close || 0, op = +l.open || 0; if (!g) { if (cl || op) unm.push(l); return; } if (!cl && !op) return; n++;
     switch (g) {
       case 'sales': if (cl) add('sales', l.name, -cl); break; case 'income': if (cl) add('income', l.name, -cl); break;
       case 'purchases': if (cl) add('purchases', l.name, cl); break; case 'direct': if (cl) add('direct', l.name, cl); break;
@@ -229,12 +233,17 @@ function tallyToBooks(c, led, stock) { // led: [{name, parent, primary, open, cl
       case 'secured': case 'unsecured': case 'curLiab': if (cl) add(g, l.name, -cl); break;
       case 'creditors': cred += -cl; break; case 'debtors': deb += cl; break; case 'duties': duties += -cl; break;
       case 'fa': faL.push(l); break; case 'capital': capL.push(l); break;
-      case 'stock': if (op) y.lines.push({ id: uid(), sec: 'openStock', key: 'openStock', label: 'Opening Stock', amt: op, src: 'tally' }); if (cl) y.lines.push({ id: uid(), sec: 'closeStock', key: 'closeStock', label: 'Closing Stock', amt: cl, src: 'tally' }); break;
+      case 'stock': stk.has = true; stk.open += op; stk.close += cl; break;
+      case 'cash': cashT += cl; if (cl) add('cash', l.name, cl); break;
       case 'bank': if (cl < 0) add('secured', l.name + ' (overdrawn)', -cl); else if (cl) add('bank', l.name, cl); break;
       case 'suspense': if (cl > 0) add('loansAdv', 'Suspense A/c', cl); else if (cl) add('curLiab', 'Suspense A/c', -cl); break;
       default: if (cl) add(g, l.name, cl);
     } });
-  if (stock && (stock.open || stock.close) && !y.lines.some(l => l.sec === 'closeStock' || l.sec === 'openStock')) { if (stock.open) y.lines.push({ id: uid(), sec: 'openStock', key: 'openStock', label: 'Opening Stock', amt: stock.open, src: 'tally' }); if (stock.close) y.lines.push({ id: uid(), sec: 'closeStock', key: 'closeStock', label: 'Closing Stock', amt: stock.close, src: 'tally' }); }
+  /* Stock. A typed stock ledger can hide the real stock: Tally's own Profit & Loss works from the stock items. Tally's Profit & Loss figures come first, then the stock items, and the ledger only when nothing else exists; every figure found is kept for Checks and the Trail. */
+  { const q = (o, c2) => (o && (o.open || o.close)) ? { open: r2(o.open), close: r2(o.close) } : null, lg = stk.has ? q(stk) : null, it = q(stock), pl = q(plStock), all = [lg, it, pl].filter(Boolean);
+    const use = pl ? ["Tally's Profit & Loss", pl] : it ? ['the stock items', it] : lg ? ['the stock ledger', lg] : null;
+    tk.stock = { ledger: lg, items: it, pl, used: use ? use[0] : '', differ: all.some(a => all.some(b => Math.abs(a.open - b.open) > 1 || Math.abs(a.close - b.close) > 1)) };
+    if (use) { if (use[1].open) y.lines.push({ id: uid(), sec: 'openStock', key: 'openStock', label: 'Opening Stock', amt: use[1].open, src: 'tally' }); if (use[1].close) y.lines.push({ id: uid(), sec: 'closeStock', key: 'closeStock', label: 'Closing Stock', amt: use[1].close, src: 'tally' }); } }
   if (cred) add(cred > 0 ? 'curLiab' : 'loansAdv', cred > 0 ? 'Sundry Creditors' : 'Advances to Suppliers', Math.abs(cred), cred > 0 ? 'creditors' : undefined);
   if (deb) add(deb > 0 ? 'debtors' : 'curLiab', deb > 0 ? 'Sundry Debtors' : 'Advances from Customers', Math.abs(deb), deb > 0 ? 'debtors' : undefined);
   if (duties) add(duties > 0 ? 'curLiab' : 'loansAdv', duties > 0 ? 'Duties & Taxes (GST / TDS Payable)' : 'GST Input / Receivable', Math.abs(duties), duties > 0 ? 'gstPay' : 'ecrl');
@@ -245,11 +254,33 @@ function tallyToBooks(c, led, stock) { // led: [{name, parent, primary, open, cl
     else { const mv = r2(cl - op); if (mv >= 0) b.add1 = mv; else b.del = -mv; }
     y.fa.push(b); });
   if (faL.length && !depBooks) y.depNote = 'No depreciation ledger was found in Tally; depreciation is computed by the WDV schedule on the imported balances.';
-  if (part) { const names = {}; capL.forEach(l => { const nm = l.name.replace(/\b(capital|current|drawings?|a\/?c|account)\b/gi, '').replace(/[-–()]/g, ' ').replace(/\s+/g, ' ').trim() || l.name; const p = names[nm] = names[nm] || { name: nm, ratio: 0, fixed: 0, curOpen: 0, add: 0, draw: 0, intRate: 0, rem: 0 };
+  if (part) { const real = capL.filter(l => !PERSONAL_LED.test(l.name)), pers = real.length ? capL.filter(l => PERSONAL_LED.test(l.name)) : [], names = {};
+    (real.length ? real : capL).forEach(l => { const nm = l.name.replace(/\b(capital|current|drawings?|a\/?c|account)\b/gi, '').replace(/[-–()]/g, ' ').replace(/\s+/g, ' ').trim() || l.name; const p = names[nm] = names[nm] || { name: nm, ratio: 0, fixed: 0, curOpen: 0, add: 0, draw: 0, intRate: 0, rem: 0 };
       if (/drawing/i.test(l.name)) p.draw += Math.max(0, +l.close || 0); else if (/current/i.test(l.name)) { p.curOpen += -(+l.open || 0); const mv = -(+l.close || 0) + (+l.open || 0); if (mv >= 0) p.add += mv; else p.draw += -mv; } else { p.fixed += -(+l.close || 0); } });
-    y.partners = Object.values(names); const k = y.partners.length || 1; y.partners.forEach(p => { p.ratio = r2(100 / k); }); }
+    y.partners = Object.values(names); const k = y.partners.length || 1; let sr = 0; y.partners.forEach((p, i) => { p.ratio = i === k - 1 ? r2(100 - sr) : r2(100 / k); sr = r2(sr + p.ratio); }); /* the shares add up to exactly 100%: the last partner takes the balance */
+    pers.forEach(l => { const nl = l.name.toLowerCase(), who = y.partners.find(p => p.name.toLowerCase().split(/\s+/).some(w => w.length >= 3 && nl.includes(w))) || y.partners[0], op = +l.open || 0, cl = +l.close || 0, mv = -cl + op; who.curOpen += -op; if (mv >= 0) who.add += mv; else who.draw += -mv; (tk.personal = tk.personal || []).push({ name: l.name, amt: r2(cl), to: who.name }); }); }
   else capL.forEach(l => { const op = -(+l.open || 0), cl = -(+l.close || 0), mv = cl - op; y.cap.open += op; if (mv >= 0) y.cap.add += mv; else y.cap.draw += -mv; }); // opening + introduced - drawings always equals the Tally closing balance
+  /* surplus brought forward (opening balance of Profit & Loss A/c, credit positive) belongs to capital */
+  const sb = plL ? r2(-(+plL.open || 0)) : 0; tk.pl = plL ? { open: sb, close: r2(-(+plL.close || 0)) } : null;
+  if (sb) { if (part && y.partners.length) { let acc = 0; y.partners.forEach((p, i) => { const v = i === y.partners.length - 1 ? r2(sb - acc) : r2(sb * p.ratio / 100); acc = r2(acc + v); p.curOpen = r2(p.curOpen + v); }); tk.sbShared = y.partners.length; } else y.cap.open = r2(y.cap.open + sb); }
+  /* nothing may hide a difference: compare the books worked out with Tally's own figures */
+  let r = null; try { r = compute(y, c); } catch (e) { }
+  tk.cashTally = r2(cashT); tk.unmapped = unm.length ? { n: unm.length, net: r2(sum(unm.map(l => +l.close || 0))), names: unm.slice(0, 6).map(l => l.name) } : null;
+  tk.diffOpen = diffL ? { amt: r2(Math.abs(+diffL.open || +diffL.close || 0)), side: (+diffL.open || +diffL.close || 0) < 0 ? 'Cr' : 'Dr' } : null;
+  if (r) { tk.np = r.np; tk.diff = r.diff; tk.cashNeeded = r2(cashT + r.diff); if (plL) tk.plMove = r2(tk.pl.close - (sb + r.np)); }
+  y.tallyChk = tk;
   return { y, n };
+}
+/* what was read from Tally and how it was used, for the Trail sheet of the Excel file */
+function tallyNotes(y) {
+  const tk = y && y.tallyChk; if (!tk) return []; const I = v => inr(v, 1), fs = o => o ? 'opening ' + I(o.open) + ', closing ' + I(o.close) : 'none found', st = tk.stock, out = [];
+  if (st && (st.ledger || st.items || st.pl)) out.push(['Stock read from Tally', 'Stock ledger: ' + fs(st.ledger) + '; stock items: ' + fs(st.items) + '; Tally\'s Profit & Loss: ' + fs(st.pl) + '. Used: ' + st.used + (st.differ ? ' (the figures differ)' : '')]);
+  if (tk.pl) out.push(['Surplus brought forward (opening of Profit & Loss A/c)', I(tk.pl.open) + ' taken to capital; the closing balance of ' + I(tk.pl.close) + ' already holds this year\'s profit and is not added']);
+  if (tk.cashTally != null) out.push(['Cash in hand as per Tally cash ledgers', I(tk.cashTally)]);
+  if (tk.diffOpen && tk.diffOpen.amt >= 1) out.push(['Tally\'s difference in opening balances', I(tk.diffOpen.amt) + ' ' + tk.diffOpen.side + ' (not posted)']);
+  if (tk.personal && tk.personal.length) out.push(['Personal ledgers taken as drawings', tk.personal.map(p => p.name + ' ' + I(p.amt)).join('; ')]);
+  if (tk.unmapped) out.push(['Ledgers not read (group not mapped)', tk.unmapped.names.join(', ') + '; net ' + I(tk.unmapped.net)]);
+  return out;
 }
 function parseTallyExport(text) { // pipe file written by the TDL: L|name|parent|primary|open|Dr/Cr|close|Dr/Cr and S|open|close
   const led = []; let stock = { open: 0, close: 0 }, co = '';
@@ -270,6 +301,15 @@ async function bridgeCheck() { // is the bridge up, and which companies are open
   for (const p of [...new Set([b.port, '9000', '9001', '9002', '9003'])]) { try { const doc = new DOMParser().parseFromString((await tallyPost(T_COS_XML, p)).replace(/&#\d+;/g, ' '), 'text/xml'); let cur = ''; try { cur = ((await tallyPost(T_CUR_XML, p)).match(/<RESULT[^>]*>([^<]*)<\/RESULT>/) || [])[1] || ''; } catch (e) { }
       [...doc.getElementsByTagName('COMPANY')].forEach(e => { const n = e.getAttribute('NAME') || ((e.getElementsByTagName('NAME')[0] || {}).textContent || '').trim(); if (n && !out.cos.some(x => x.name === n && x.port === p)) out.cos.push({ port: p, name: n, cur: n === cur.trim() }); }); } catch (e) { if (p === b.port && !out.cos.length) out.err = e.message; } }
   return out; }
+/* Opening and closing stock as Tally's own Profit & Loss shows them (the report lists DSPACCNAME, then PLAMT with PLSUBAMT or BSMAINAMT); null when the report has no stock lines */
+function parsePLStock(text) {
+  const doc = new DOMParser().parseFromString(String(text).replace(/&#\d+;/g, ' '), 'text/xml'), env = doc.documentElement, out = { open: 0, close: 0 }; let nm = '', hit = 0;
+  const v = el => { const g = t => { const n = el.getElementsByTagName(t)[0]; return n ? Math.abs(num(n.textContent)) : 0; }; return g('PLSUBAMT') || g('BSMAINAMT'); };
+  [...(env ? env.children : [])].forEach(n => { const t = n.tagName.toUpperCase();
+    if (t === 'DSPACCNAME') { const d = n.getElementsByTagName('DSPDISPNAME')[0]; nm = d ? d.textContent.trim() : ''; }
+    else if (t === 'PLAMT') { if (/^opening stock$/i.test(nm)) { out.open = v(n); hit = 1; } else if (/^closing stock$/i.test(nm)) { out.close = v(n); hit = 1; } nm = ''; } });
+  return hit ? out : null;
+}
 // Ledger balances are read in small steps (groups first, then one primary group at a time, each with its own time limit):
 // one request for every ledger at once can freeze TallyPrime on a large company. TallyPrime applies the period only when the dates are sent as TYPE="Date".
 async function tallyFetch(c, co) {
@@ -284,11 +324,16 @@ async function tallyFetch(c, co) {
   const led = [];
   for (const pg of tops) { const x = await call('FSLed', '<COLLECTION NAME="FSLed" ISMODIFY="No"><TYPE>Ledger</TYPE><CHILDOF>' + xe(pg) + '</CHILDOF><BELONGSTO>Yes</BELONGSTO><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>Parent</NATIVEMETHOD><NATIVEMETHOD>OpeningBalance</NATIVEMETHOD><NATIVEMETHOD>ClosingBalance</NATIVEMETHOD></COLLECTION>');
     [...x.getElementsByTagName('LEDGER')].forEach(e => { const parent = tx(e, 'PARENT'); if (!(e.getAttribute('NAME') || tx(e, 'NAME'))) return; led.push({ name: e.getAttribute('NAME') || tx(e, 'NAME'), parent, grp: near(parent), primary: parent ? prim(parent) : pg, open: amt(tx(e, 'OPENINGBALANCE')), close: amt(tx(e, 'CLOSINGBALANCE')) }); }); }
+  // Ledgers that sit directly under Primary (Profit & Loss A/c, Difference in opening balances) are inside no group, so the group-by-group read never sees them: read them by name in one small request
+  try { const x = await call('FSPrim', '<COLLECTION NAME="FSPrim" ISMODIFY="No"><TYPE>Ledger</TYPE><FILTERS>FSPrimF</FILTERS><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>Parent</NATIVEMETHOD><NATIVEMETHOD>OpeningBalance</NATIVEMETHOD><NATIVEMETHOD>ClosingBalance</NATIVEMETHOD></COLLECTION><SYSTEM TYPE="Formulae" NAME="FSPrimF">$Name = "Profit &amp; Loss A/c" OR $Name = "Difference in Opening Balances" OR $Name = "Diff. in Opening Balances"</SYSTEM>');
+    [...x.getElementsByTagName('LEDGER')].forEach(e => { const nm = e.getAttribute('NAME') || tx(e, 'NAME'); if (!nm || led.some(l => l.name === nm)) return; led.push({ name: nm, parent: tx(e, 'PARENT'), grp: '', primary: 'Primary', open: amt(tx(e, 'OPENINGBALANCE')), close: amt(tx(e, 'CLOSINGBALANCE')) }); }); } catch (e) { }
   let stock = { open: 0, close: 0 }; try { const s = await call('FSStock', '<COLLECTION NAME="FSStock" ISMODIFY="No"><TYPE>Stock Item</TYPE><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>OpeningValue</NATIVEMETHOD><NATIVEMETHOD>ClosingValue</NATIVEMETHOD></COLLECTION>'); [...s.getElementsByTagName('STOCKITEM')].forEach(e => { stock.open += Math.abs(num(tx(e, 'OPENINGVALUE'))); stock.close += Math.abs(num(tx(e, 'CLOSINGVALUE'))); }); } catch (e) { }
+  // Tally's own Profit & Loss shows the opening and closing stock it works with (the stock items); one small report request, with its own time limit
+  let plStock = null; try { plStock = parsePLStock(await tallyPost('<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Data</TYPE><ID>Profit and Loss</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVFROMDATE TYPE="Date">' + d(f) + '</SVFROMDATE><SVTODATE TYPE="Date">' + d(t) + '</SVTODATE>' + (co && co.name ? '<SVCURRENTCOMPANY>' + xe(co.name) + '</SVCURRENTCOMPANY>' : '') + '<EXPLODEFLAG>No</EXPLODEFLAG></STATICVARIABLES></DESC></BODY></ENVELOPE>', co && co.port, 60000)); } catch (e) { }
   // warn when TallyPrime itself is set to a different period from this client's financial year
   let warn = ''; try { const ask = async v => ((await tallyPost(T_CUR_XML.replace('##SVCurrentCompany', v), co && co.port)).match(/<RESULT[^>]*>([^<]*)<\/RESULT>/) || [])[1] || '', nz = s => { const m = String(s).trim().match(/^(\d{1,2})-([A-Za-z]{3})[a-z]*-(\d{2,4})$/); return m ? +m[1] + '-' + m[2].toLowerCase() + '-' + m[3].slice(-2) : ''; }, pf = (await ask('##SVFromDate')).trim(), pt = (await ask('##SVToDate')).trim();
     if (nz(pf) && nz(pt) && (nz(pf) !== nz(d(f)) || nz(pt) !== nz(d(t)))) warn = 'Check the period: TallyPrime is set to ' + pf + ' to ' + pt + ', but this client is F.Y. ' + c.fy + '. The figures were read for ' + d(f) + ' to ' + d(t) + '.'; } catch (e) { }
-  return { led, stock, period: d(f) + ' to ' + d(t), company: co && co.name || '', warn };
+  return { led, stock, plStock, period: d(f) + ' to ' + d(t), company: co && co.name || '', warn };
 }
 
 /* ---------- one file in -> a document card (or bank statement) ---------- */
@@ -344,7 +389,7 @@ function postDoc(c, d) {
       if (c.mode === 'synth') { if (v('capital')) { c.synth.ov.capOpen = v('capital'); c.synth.srcOv.capOpen = 'prior'; } if (v('closeStock')) { c.synth.ov.openStock = v('closeStock'); c.synth.srcOv.openStock = 'prior'; } if (d.prior && d.prior.heads.length >= 3) c.synth.priorHeads = d.prior.heads; if (!c.synth.a.sales && v('sales')) c.synth.a.sales = v('sales'); }
       else { if (v('capital') && !c.base.partners.length) c.base.cap.open = v('capital'); if (v('closeStock')) postLine(c, 'openStock', 'openStock', 'Opening Stock', v('closeStock'), 'prior'); }
       return 'Opening capital and opening stock carried forward; prior-year expense heads adopted as the head structure.';
-    case 'tally': { const t = tallyToBooks(c, d.led, d.stock); c.mode = 'manual'; c.base = t.y; c.baseKind = 'Actual'; return t.n + ' ledgers mapped into the books (books mode).'; }
+    case 'tally': { const t = tallyToBooks(c, d.led, d.stock, d.plStock); c.mode = 'manual'; c.base = t.y; c.baseKind = 'Actual'; return t.n + ' ledgers mapped into the books (books mode).' + (t.y.tallyChk && t.y.tallyChk.stock && t.y.tallyChk.stock.differ ? ' The stock figures in Tally differ; see Checks.' : '') + (t.y.tallyChk && t.y.tallyChk.unmapped ? ' ' + t.y.tallyChk.unmapped.n + ' ledger(s) were not read; see Checks.' : ''); }
   }
   return '';
 }
