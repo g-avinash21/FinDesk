@@ -220,6 +220,22 @@ input::placeholder{color:var(--mute);opacity:.85}
 .bar{box-shadow:0 8px 0 var(--canvas)}
 .seg .fold{text-decoration:none;color:var(--mute)}
 [data-act=resetSample]{color:var(--mute);font-weight:400}
+/* Motion (23 Dec 2026): fade, gliding highlight, sliding switches. Looks only. */
+@keyframes moIn{from{opacity:0}to{opacity:1}}
+main.mo-in{animation:moIn .13s ease-out backwards}
+.wf-l.gs{position:relative}.wf-l.gs .wfi.on{border-bottom-color:transparent}
+.wf-l .gl{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--pri);pointer-events:none;transition:transform .2s var(--ease),width .2s var(--ease)}
+.wfi{transition:color .2s var(--ease)}
+.seg.gs{position:relative}.seg.gs>button{position:relative;z-index:1}.seg.gs button.on,.seg.gs button.on:hover{background:none;box-shadow:none;color:var(--onpri)}
+.seg .gl{position:absolute;left:0;top:0;z-index:0;width:0;height:0;border-radius:7px;background:var(--pri);pointer-events:none;transition:transform .2s var(--ease),width .2s var(--ease),height .2s var(--ease)}
+.sgi{position:absolute;width:1px;height:1px;opacity:0;margin:0;overflow:hidden}
+.sg{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;align-self:flex-start;flex:none;vertical-align:middle;box-sizing:border-box;height:28px;padding:2px;border:1px solid var(--hair2);border-radius:8px;background:var(--surface);cursor:pointer;user-select:none}
+.sg .th{position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px) / var(--n));border-radius:6px;background:var(--pri);transform:translateX(calc(var(--i,0) * 100%));transition:transform .2s var(--ease)}
+.sg b{position:relative;z-index:1;padding:0 11px;font-size:12.5px;font-weight:500;line-height:22px;text-align:center;white-space:nowrap;color:var(--mute);transition:color .2s var(--ease)}
+.sg b.on{color:var(--onpri)}.sg.off{opacity:.5;cursor:not-allowed}
+.sgi:focus-visible+.sg{outline:2px solid var(--pri);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important;transition-delay:0s!important;scroll-behavior:auto!important}}
+@media print{.sg,.gl{display:none}.sgi{position:static;opacity:1;width:auto;height:auto}}
 </style>
 </head>
 <body>
@@ -236,6 +252,7 @@ input::placeholder{color:var(--mute);opacity:.85}
 <script src="js/sector_engine.js"></script>
 <script src="js/ingest.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/motion.js"></script>
 <script src="js/reports.js"></script>
 <script src="js/excel.js"></script>
 <script src="lib/big.js"></script><script src="js/verify.js"></script><script src="lib/pdfmake.min.js"></script>

@@ -46,7 +46,7 @@ const PLSEC = /^(sales|income|direct|indirect|purchases|openStock|closeStock)$/,
 const IT_DEP = [5, 10, 15, 20, 25, 30, 40, 45]; // depreciation rates on written down value under the Income-tax Rules (Appendix I)
 const sel = (path, opts, o) => { const v = getPath(C(), path); return '<select data-p="' + path + '"' + (o && o.n ? ' data-n' : '') + '>' + opts.map(([k, t]) => '<option value="' + esc(k) + '"' + (String(v == null ? '' : v) === String(k) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>'; };
 const seg = (act, cur, opts) => '<div class="seg">' + opts.map(([k, t]) => '<button data-act="' + act + '" data-arg="' + k + '" class="' + (String(cur) === String(k) ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
-const BUILD = '22 Dec 2026, 9:30 AM'; // shown in the footer; change when the app is updated
+const BUILD = '23 Dec 2026, 7:15 AM'; // shown in the footer; change when the app is updated
 const PLACES = [['de', 'Direct expense (Trading A/c)', 'direct', 0], ['di', 'Direct income (Trading A/c)', 'sales', 0], ['ie', 'Indirect expense (P&L / I&E)', 'indirect', 0], ['ii', 'Indirect income (P&L / I&E)', 'income', 0], ['ne', 'Non-operating / extraordinary expense', 'indirect', 1], ['ni', 'Non-operating / extraordinary income', 'income', 1],
   ['ls', 'Liability: secured loan', 'secured', 0, 1], ['lu', 'Liability: unsecured loan', 'unsecured', 0, 1], ['lc', 'Liability: advance / deposit received, other dues', 'curLiab', 0, 1], ['ad', 'Asset: receivable', 'debtors', 0, 1], ['al', 'Asset: loan, advance or deposit given', 'loansAdv', 0, 1], ['ai', 'Asset: investment / deposit with bank', 'invest', 0, 1]]; // 5th: a Balance Sheet head (carried forward as it is; names can be added from the Balance Sheet)
 const PRULES = [['infl', 'Grow with inflation'], ['pct', 'Grow at custom %'], ['sales', '% of sales'], ['fixed', 'Fixed amount'], ['once', 'One-time (not projected)']];
@@ -118,7 +118,7 @@ function refresh() { faSync(C());
     '</div></header>' + wfRow('') + '</div><div class="wrap' + (UI.tab === 'fin' ? '' : ' narrow') + '">');
   if (UI.msg) { h += '<div class="flash no-print">' + esc(UI.msg) + ' <button class="lnk" data-act="clearMsg">dismiss</button></div>'; }
   h += '<main>' + ({ home: vHome, setup: vSetup, data: vData, fin: vFin, cma: c => needProj(c, 'CMA data') || vCma(c), dpr: c => needProj(c, 'The project report') || vDpr(c), audit: vAudit, help: vHelp, quick: vQuick, ez: vEz })[UI.tab](c) + '</main>' + floatBar(c) + '<footer class="ft no-print">Concept by Avinash G<span>·</span>Last updated ' + BUILD + '</footer></div>' + (UI.cmd ? vCmd() : '') + (UI.bridge ? vBridge(c) : '') + (UI.sense ? vSense(c) : '');
-  const spb0 = document.querySelector('.sp-b'), spy = spb0 ? spb0.scrollTop : 0; const fk = focusKeep(); document.getElementById('app').innerHTML = h; window.scrollTo(0, sy); splitInit(spy); focusBack(fk); if (UI.cmd) { const q = document.getElementById('cmdq'); if (q) q.focus(); }
+  const spb0 = document.querySelector('.sp-b'), spy = spb0 ? spb0.scrollTop : 0; const fk = focusKeep(); document.getElementById('app').innerHTML = h; window.scrollTo(0, sy); splitInit(spy); focusBack(fk); if (typeof MO !== 'undefined') MO.after(); if (UI.cmd) { const q = document.getElementById('cmdq'); if (q) q.focus(); }
 }
 /* command palette (Ctrl+K): jump to a screen; the filter works on the page itself, with no redraw */
 /* floating buttons on CMA data and Project report, so a change can be seen in the same window without scrolling back to the set-up */
