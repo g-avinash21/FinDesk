@@ -288,7 +288,7 @@ function parseTallyExport(text) { // pipe file written by the TDL: L|name|parent
     else if (p[0] === 'L' && p.length >= 8) led.push({ name: p[1], parent: p[2], primary: p[3], grp: p[8] || '', open: Math.abs(num(p[4])) * (/cr/i.test(p[5]) ? -1 : 1), close: Math.abs(num(p[6])) * (/cr/i.test(p[7]) ? -1 : 1) }); });
   return { led, stock, co };
 }
-/* ---------- TallyPrime through the local bridge (Fin Desk Auto) ----------
+/* ---------- TallyPrime through Desk ----------
    GET /api/ping, POST /api/tally, optional X-Tally-Port; Fin Desk only reads. */
 function bridgeCfg() { let u, p; try { u = localStorage.getItem('finsuite.bridge'); p = localStorage.getItem('finsuite.tallyPort'); } catch (e) { } return { url: (u || 'http://127.0.0.1:9190').trim().replace(/\/+$/, ''), port: String(parseInt(p, 10) || 9000) }; }
 // every call has a time limit, so a busy TallyPrime can never hang the app

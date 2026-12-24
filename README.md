@@ -42,7 +42,7 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 | `lib/` | Third-party libraries and the Inter font, bundled for offline use |
 | `build.ps1` | Rebuilds `FinDesk.html` from the source files |
 | `serve.ps1` | Optional local web server for development |
-| `Fin Desk Auto.bat` | Optional local bridge so Fin Desk can read ledger balances live from TallyPrime (this PC only, read by Fin Desk; set up once) |
+| Desk | Lets Fin Desk read ledger balances from TallyPrime: [Desk.msi](https://github.com/g-avinash21/office-desk/releases/latest/download/Desk.msi), one program for all four desks |
 | `FinDesk_TallyRead.ps1` | Reads ledger balances from TallyPrime without any screen, in small read-only steps, and writes `FinDesk_Export.txt` for Data intake: `powershell -ExecutionPolicy Bypass -File FinDesk_TallyRead.ps1 -FY 2025-26` |
 | `FinDesk_Export.tdl` | TallyPrime add-on that exports ledger balances for the current period |
 | `REVIEW_PROMPT.md` | A prompt for getting an independent review of the code and output |

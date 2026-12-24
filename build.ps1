@@ -15,7 +15,7 @@ $png = 'data:image/png;base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBy
 if ($html.IndexOf('href="icon.png"') -lt 0) { throw 'icon link not found' }
 $html = $html.Replace('href="icon.png"', 'href="' + $png + '"').Replace('href="icon.svg"', 'href="' + $svgi + '"')
 $worker = '<script type="text/plain" id="pdfWorkerSrc">' + (Protect-Script (Get-Text 'lib\pdf.worker.min.js')) + '</script>' +
-  "<script>window.FS_BAT = '" + [Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path $root 'Fin Desk Auto.bat'))) + "';</script>" + "<script>window.FS_WORKER = URL.createObjectURL(new Blob([document.getElementById('pdfWorkerSrc').textContent], { type: 'text/javascript' }));</script>"
+  "<script>window.FS_WORKER = URL.createObjectURL(new Blob([document.getElementById('pdfWorkerSrc').textContent], { type: 'text/javascript' }));</script>"
 $first = $true
 $html = [regex]::Replace($html, '<script src="([^"]+)"></script>', {
   param($m) $body = '<script>' + (Protect-Script (Get-Text ($m.Groups[1].Value -replace '/', '\'))) + "`n</script>"
