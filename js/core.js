@@ -588,7 +588,9 @@ function projectYear(c, prev, k, sch, tw, frac) {
   y.fa = pr.fa.rows.map(b => ({ name: b.name, rate: b.rate, open: b.close, add1: 0, add2: 0, del: 0 }));
   if (fr < 1) { y.months = Math.round(fr * 12); const d0 = faCalc(y.fa).rows; y.fa.forEach((b, i) => { b.manualDep = R(d0[i].dep * fr); }); }
   const capex = A.capex && +A.capex[k - 1] || 0;
-  if (capex) { const b = y.fa.find(b => /plant|machin/i.test(b.name)) || y.fa.find(b => b.rate > 0); if (b) b.add1 += capex; else y.fa.push({ name: DEP_BLOCKS[0][0], rate: 15, open: 0, add1: capex, add2: 0, del: 0 }); }
+  const capB = capex && k === 1 && A.capexHead ? DEP_BLOCKS.find(b => b[0] === A.capexHead) : null; /* the kind of asset bought, chosen in EZ: it takes its own rate of depreciation */
+  if (capB) { const b = y.fa.find(b => b.name === capB[0]); if (b) b.add1 += capex; else y.fa.push({ name: capB[0], rate: capB[1], open: 0, add1: capex, add2: 0, del: 0 }); }
+  else if (capex) { const b = y.fa.find(b => /plant|machin/i.test(b.name)) || y.fa.find(b => b.rate > 0); if (b) b.add1 += capex; else y.fa.push({ name: DEP_BLOCKS[0][0], rate: 15, open: 0, add1: capex, add2: 0, del: 0 }); }
   sch.forEach(({ l, s }) => { if (k < (+l.fromYear || 0)) return; const yy = s.Y[k]; if (!yy) return;
     const cl = fr < 1 ? R(yy.close + yy.prin * (1 - fr) - yy.disb * 0) : yy.close, it = R(yy.int * fr);
     if (cl > 0) y.lines.push({ id: 'loan:' + l.id, key: 'loan:' + l.id, sec: 'secured', label: l.name, amt: cl, src: 'proj', lk: l.kind, auto: 1 });
@@ -642,7 +644,7 @@ function typedYear(c, y, ov) { let ch = 0;
   if (!ch) return; rebalance(y, c);
   shiftPlug(y, c); y.typed = ch; y.r = compute(y, c); }
 function buildYears(c, tw) {
-  tw = tw || {}; c.assum.prov = c.assum.years !== 0; // the order is always: financial year, then the provisional year, then the projected years; with projected years set to none, only the financial year is prepared
+  tw = tw || {}; c.assum.prov = c.assum.years !== 0 && !c.assum.noProv; /* a new unit made in EZ has not begun, so it has no provisional year */ // the order is always: financial year, then the provisional year, then the projected years; with projected years set to none, only the financial year is prepared
   const A = c.assum, n = Math.min(10, Math.max(0, +A.years || 0)) + (A.prov ? 1 : 0);
   const sch = c.loans.map(l => ({ l, s: loanSched(Object.assign({}, l, { rate: (+l.rate || 0) + (tw.rate || 0) }), n + 2) }));
   const b = c.mode === 'synth' ? synth(c) : resolveBase(c, sch);

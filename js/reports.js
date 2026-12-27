@@ -1042,10 +1042,6 @@ function dscrNeeds(c) {
 }
 ACT.pdfDscr = () => {
   const c = C(), need = dscrNeeds(c); if (need.length) { UI.msg = 'The DSCR statement needs: ' + need.join('; ') + '.'; return; }
-  const d = document.createElement('div'); d.innerHTML = vDpr(c);
-  const s = [...d.querySelectorAll('.sheet')].find(x => /Debt Service Coverage/.test((x.querySelector('h1.rt') || {}).textContent || ''));
-  if (!s) { UI.msg = 'The DSCR statement could not be made: no repayment page was found.'; return; }
-  s.querySelector('h1.rt').textContent = 'Debt Service Coverage Ratio (DSCR) Statement and Repayment Schedule';
-  const rh = s.querySelector('.rh'); if (rh) rh.textContent = ((c.name || '').trim() || 'Client') + ' - DSCR Statement';
-  pdfFrom(s.outerHTML, 'DSCR_Statement');
+  const s = dscrSheet(c); if (!s) { UI.msg = 'The DSCR statement could not be made: no repayment page was found.'; return; }
+  pdfFrom(s, 'DSCR_Statement');
 };
