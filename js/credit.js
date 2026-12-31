@@ -13,6 +13,8 @@ function projDefaults(c) {
 }
 // loans the user entered directly (not built from a scheme): when only these exist, the report presents the unit as it is actually financed
 function ownLoans(c) { return c.loans.some(l => l.id === 'schTL' || l.id === 'schWC') ? [] : c.loans.filter(l => +l.amount > 0); }
+// the finance the report asks for, with its own terms: the loan built from the scheme; else the loans of the client; else the terms in Report set-up. A loan already running is never taken for the one asked for
+function askedLoans(c, od) { const s = c.loans.find(l => l.id === (od ? 'schWC' : 'schTL')); if (s) return [s]; const o = ownLoans(c).filter(l => (l.kind === 'OD') === !!od), p = projDefaults(c); return o.length ? o : [{ rate: od ? p.wcRate : p.rate, months: p.months, morat: p.morat }]; }
 function projectCost(c, B) {
   const p = projDefaults(c);
   if (p.cost && p.cost.length) return p.cost.map(x => ({ item: x.item, amt: +x.amt || 0, type: x.type || 'fixed' }));
@@ -30,7 +32,7 @@ function meansOfFinance(c, B) {
   const wantTL = p.facility !== 'WC', wantWC = p.facility !== 'TL';
   const r10 = v => Math.round(v / 10) * 10; /* loan amounts in tens */ let tl = wantTL ? r10(F * (1 - mF / 100)) : 0, wcl = wantWC ? r10(W * (1 - mW / 100)) : 0; const ol = ownLoans(c);
   let other = 0; if (ol.length && !(p.cost && p.cost.length)) { const a = agg(B, 0); tl = R(a.tl); wcl = R(a.od); other = R(a.creditors + a.otherCL + a.unsecured); notes.push('Existing unit: assets and their financing are shown as per the Balance Sheet for ' + a.label + '.'); }
-  else if (ol.length) { tl = sum(ol.filter(l => l.kind !== 'OD').map(l => +l.amount)); wcl = sum(ol.filter(l => l.kind === 'OD').map(l => +l.amount)); notes.push('Bank finance is shown as per the loans entered under Financials - Loans.'); }
+  else if (ol.length) { tl = sum(ol.filter(l => l.kind !== 'OD').map(l => +l.amount)); wcl = sum(ol.filter(l => l.kind === 'OD').map(l => +l.amount)); notes.push('Bank finance is shown as per the loans entered for this client.'); }
   let subsidy = 0;
   if (subPct) { const cap = natureOf(c) === 'S' ? 2000000 : 5000000; subsidy = Math.min(R(Math.min(total, cap) * subPct / 100), tl || wcl); }
   if (p.scheme === 'mudra') { notes.push('Mudra category for a total loan of ₹ ' + inr(tl + wcl) + ': ' + mudraCat(tl + wcl) + '.'); if (tl + wcl <= 50000) notes.push('Shishu loans normally carry nil margin.'); }
@@ -58,7 +60,7 @@ function bankReady(c, B) { const bm = bankMetrics(c, B), ds = dscrSet(B), m = me
   if (ds.rows.length) { add(ds.min >= 1.25, 'DSCR in the weakest year: ' + f2(ds.min), ds.min >= 1.25 ? 'At or above 1.25, the usual minimum.' : 'Below the usual minimum of 1.25. Lengthen the repayment period, add a moratorium, reduce the loan or bring in more capital.');
     add(ds.avg >= 1.5, 'Average DSCR: ' + f2(ds.avg), ds.avg >= 1.5 ? 'At or above 1.50, the usual average asked for.' : 'Below 1.50, the average banks usually ask for over the loan period.');
     if (natureOf(c) !== 'A') { const sh = ds.rows.filter(a => a.draw > 0 && a.accr - a.draw < a.service); add(!sh.length, 'Repayment after drawings', sh.length ? 'In ' + sh.length + ' year(s), from ' + sh[0].label + ', the cash left after drawings does not cover the instalments. Reduce drawings or lengthen the repayment period.' : 'Cash left after drawings covers the instalments in every year.'); } }
-  else if (tls.length) add(null, 'DSCR', 'No year of repayment falls within the years shown. Check the loan under Financials, Loans.');
+  else if (tls.length) add(null, 'DSCR', 'No year of repayment falls within the years shown. Check the amount and period of the loan in EZ.');
   if (bm.minCR != null) add(bm.minCR >= 1.33 ? true : bm.minCR >= 1.17 ? null : false, 'Current ratio at its lowest: ' + f2(bm.minCR), bm.minCR >= 1.33 ? 'At or above the benchmark of 1.33.' : bm.minCR >= 1.17 ? 'Between 1.17 and 1.33: accepted by many banks for small units, but below the benchmark of 1.33.' : 'Below 1.17. Reduce short-term borrowings or drawings, or bring in long-term funds.');
   if (isFinite(bm.maxTol)) add(bm.maxTol <= 3 ? true : bm.maxTol <= 4 ? null : false, 'Outside liabilities to capital at its highest: ' + f2(bm.maxTol), bm.maxTol <= 3 ? 'Within 3 times the capital.' : bm.maxTol <= 4 ? 'Between 3 and 4 times the capital: on the higher side.' : 'More than 4 times the capital. Retain profit, reduce drawings or bring in capital.'); else add(false, 'Capital is nil or negative', 'Outside liabilities cannot be set against capital. Bring in capital or retain profit before applying.');
   if (m.total > 0 && c.loans.some(l => l.id === 'schTL' || l.id === 'schWC')) add(m.ownPct >= 24.9 ? true : m.ownPct >= 14.9 ? null : false, 'Promoter\'s contribution: ' + m.ownPct.toFixed(1) + '% of the cost', m.ownPct >= 24.9 ? 'At or above 25%, the usual margin.' : 'Below 25%, the usual margin on a general bank loan (schemes such as Mudra and PMEGP ask for less). Give the full cost of what is bought, or reduce the loan.');

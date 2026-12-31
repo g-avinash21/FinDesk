@@ -18,6 +18,7 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 
 ## What it does
 
+- **Handbook inside the app:** every screen, button and figure explained with pictures of made-up clients, how each figure is worked out, search, and Save PDF. Press Handbook on Home or under More.
 - **Financial statements** in the traditional two-sided format: Trading and Profit & Loss Account, Manufacturing Account, Income & Expenditure Account, single-entry Statement of Profit with Statement of Affairs, Balance Sheet, Annexure I (capital / partners' accounts) and Annexure II (depreciation on written down value).
 - **Three ways to bring in figures:** TallyPrime (live through the TallyPrime Bridge, or a TDL export), a dropped client folder (bank statements, GST returns and ledgers, AIS / 26AS, loan statements), or a few anchor numbers from which a full set of books is derived.
 - **Randomizer:** give the turnover (typed, or read from TallyPrime) and a target net profit %, tick the expense and income heads to use, and it spreads the amounts at random over only those heads to land on the target.

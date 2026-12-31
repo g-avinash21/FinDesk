@@ -57,7 +57,7 @@ const NB_DICT = { purch: 'traders agencies enterprises distributors industries s
 const STOPW = new Set('neft imps upi rtgs pos ach nach ecs trf tfr transfer to from by the and for ref no dr cr ib mb inb net bank banking payment paid via mob ft int hdfc icic icici sbin sbi cnrb canara utib axis kkbk kotak barb punb ubin ibkl yesb idfb karb kvb ioba cbin fdrl'.split(' '));
 const tokens = s => String(s).toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(t => t.length > 2 && !STOPW.has(t));
 function nbModel() {
-  let learned = {}; try { learned = JSON.parse(localStorage.getItem('finsuite.learn') || '{}'); } catch (e) { }
+  const learned = learnRead(true);
   const docs = {}; Object.keys(NB_DICT).forEach(k => docs[k] = tokens(NB_DICT[k]));
   Object.keys(learned).forEach(tok => { const k = learned[tok]; (docs[k] = docs[k] || []).push(tok, tok, tok); });
   const vocab = new Set(), df = {}; Object.values(docs).forEach(d => { new Set(d).forEach(t => { df[t] = (df[t] || 0) + 1; }); d.forEach(t => vocab.add(t)); });
@@ -82,7 +82,7 @@ function classifyTxn(M, t, ctx) {
   if (/upi/i.test(n) && t.dr < 2000) return ctx.business ? 'misc' : 'draw';
   return /neft|rtgs|imps|chq|cheque|clg/i.test(n) && ctx.business && ctx.trading ? 'purch' : 'review';
 }
-function learnToken(narr, cat) { const tk = tokens(narr).sort((a, b) => b.length - a.length)[0]; if (!tk) return; let l = {}; try { l = JSON.parse(localStorage.getItem('finsuite.learn') || '{}'); } catch (e) { } l[tk] = cat; localStorage.setItem('finsuite.learn', JSON.stringify(l)); }
+function learnToken(narr, cat) { const tk = tokens(narr).sort((a, b) => b.length - a.length)[0]; if (!tk) return; const l = learnRead(true); l[tk] = cat; learnSave(learnGet(), l); }
 
 /* ---------- bank statements ---------- */
 function bankFromRows(rows) {
@@ -367,7 +367,9 @@ async function ingestFile(c, f, log) {
     addDoc('ais', 'AIS / 26AS', [F('fdInt', 'FD interest (higher of TDS-194A and SFT-016 TD)', fdInt), F('sbInt', 'SB interest - SFT-016 (SB)', o.sb), F('tds', 'TDS deducted u/s 194A', o.tds), F('inactive', 'Inactive rows ignored', o.inactive, 't')]); return; }
   if (/INDIAN INCOME TAX RETURN|ITR-[1-7]|Acknowledgement Number|Computation of (Total )?Income/i.test(head)) { const pr = priorFromPairs(parsePairs([lines.map(l => { const m = l.match(/^(.*?)[\s:]+([\d,]+(?:\.\d+)?)\s*$/); return m ? [m[1], m[2]] : [l]; })]));
     addDoc('prior', 'Prior-year return / computation (closing balances and head names only)', priorFields(pr), { prior: pr }); return; }
-  if (/statement of account|loan account|repayment schedule|loan statement/i.test(head) && /loan|emi|principal/i.test(text) && !/savings|current account/i.test(head)) { const o = parseLoanSoa(lines); addDoc('loanSoa', 'Loan statement' + (o.acc ? ' - ' + o.acc : ''), [F('closing', 'Closing principal outstanding', o.closing), F('interest', 'Interest charged in the year', o.interest), F('fee', 'Processing / insurance charges', o.fee)]); return; }
+  /* the heading (up to the column names, or the first dated entry) says what the paper is: an EMI or loan among the entries of a bank statement does not make it a loan statement */
+  const cut = lines.findIndex(l => /\bdate\b/i.test(l) && /descr|narrat|particular|remark|details|transaction|principal/i.test(l) || /^\s*(?:\d{1,4}\s+)?\d{1,2}[\/\-. ](?:\d{1,2}|[a-z]{3,9})[\/\-. ,]+\d{2,4}\b/i.test(l)), top = cut < 0 ? head : lines.slice(0, Math.min(40, cut + 1)).join(' ').replace(/\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}.*$/, x => cut >= 0 && !/\bdate\b/i.test(lines[cut]) ? '' : x);
+  if (/statement of account|loan account|repayment schedule|loan statement/i.test(top) && /\bloans?\b|\bemi\b|principal/i.test(top) && !/savings|current account/i.test(top)) { const o = parseLoanSoa(lines); addDoc('loanSoa', 'Loan statement' + (o.acc ? ' - ' + o.acc : ''), [F('closing', 'Closing principal outstanding', o.closing), F('interest', 'Interest charged in the year', o.interest), F('fee', 'Processing / insurance charges', o.fee)]); return; }
   let bank = rows ? bankFromRows(rows) : null; if (!bank && f._sheets) for (const s of f._sheets) { bank = bankFromRows(s.rows); if (bank) break; }
   if (!bank && lines && (ext === 'pdf' || ext === 'txt')) bank = bankFromLines(lines);
   if (bank && bank.txns.length >= 3) { addBank(bank); return; }

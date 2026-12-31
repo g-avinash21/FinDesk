@@ -35,6 +35,7 @@ MO.after = function () {
       const n = words.length, sg = document.createElement('span'); sg.className = 'sg' + (ctl.disabled ? ' off' : ''); sg.setAttribute('aria-hidden', 'true'); sg.style.setProperty('--n', n);
       sg.innerHTML = '<i class="th"></i>' + words.map((w, k) => '<b class="' + (k === idx ? 'on' : '') + '">' + w + '</b>').join('');
       ctl.classList.add('sgi'); ctl.after(sg);
+      if (ctl.tagName === 'SELECT' && ctl.closest('.f') && sg.offsetWidth > ctl.closest('.f').clientWidth + 1) { sg.remove(); ctl.classList.remove('sgi'); return; } /* no room for the words: it stays a drop-down */
       const th = sg.firstChild, old = MO.s[sig];
       if (old != null && old !== idx && !MO.reduce()) { th.style.transition = 'none'; th.style.setProperty('--i', old); sg.querySelectorAll('b').forEach((b, k) => b.classList.toggle('on', k === old)); void th.offsetWidth; th.style.transition = ''; }
       th.style.setProperty('--i', idx); sg.querySelectorAll('b').forEach((b, k) => b.classList.toggle('on', k === idx));
