@@ -46,6 +46,7 @@ Use a current version of Chrome or Edge. Three sample clients are included so yo
 | Desk | Lets Fin Desk read ledger balances from TallyPrime: [Desk Setup](https://github.com/g-avinash21/office-desk/releases/latest/download/Desk-Setup.exe), one program for all four desks |
 | `FinDesk_TallyRead.ps1` | Reads ledger balances from TallyPrime without any screen, in small read-only steps, and writes `FinDesk_Export.txt` for Data intake: `powershell -ExecutionPolicy Bypass -File FinDesk_TallyRead.ps1 -FY 2025-26` |
 | `FinDesk_Export.tdl` | TallyPrime add-on that exports ledger balances for the current period |
+| `tests/` | Checks of the engine, file reading and clients on made-up data: `node tests/engine_test.js`, `node tests/intake_test.js`, `node tests/clients_test.js` (Node only, nothing to install) |
 | `REVIEW_PROMPT.md` | A prompt for getting an independent review of the code and output |
 | `CLAUDE.md` | Working rules for AI assistants editing this project |
 

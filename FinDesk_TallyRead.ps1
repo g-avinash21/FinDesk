@@ -100,7 +100,7 @@ $primaries = @($parentOf.Keys | Where-Object { -not $parentOf[$_] -or $parentOf[
 Add-Log "Step 3 ok: $($parentOf.Count) groups, $($primaries.Count) primary groups, $($r.ms) ms."
 
 # step 4: ledger balances, one primary group at a time
-$lines = New-Object Collections.Generic.List[string]; $lines.Add('C|' + $Company)
+$lines = New-Object Collections.Generic.List[string]; $lines.Add('C|' + $Company); $lines.Add("P|$from|$to")
 $total = 0; $i = 0
 foreach ($pg in $primaries) {
   $i++
@@ -116,6 +116,18 @@ foreach ($pg in $primaries) {
   $total += $n; Add-Log "Step 4.$i ok: '$pg' $n ledgers, $($r.ms) ms."
 }
 if ($total -eq 0) { Stop-Run 'No ledgers were returned.' 6 }
+
+# step 4b: Profit & Loss A/c and Difference in opening balances sit directly under Primary, in no group, so they are read by name
+$txt = Send-Tally (New-Request 'FSPrim' '<COLLECTION NAME="FSPrim" ISMODIFY="No"><TYPE>Ledger</TYPE><FILTERS>FSPrimF</FILTERS><NATIVEMETHOD>Name</NATIVEMETHOD><NATIVEMETHOD>Parent</NATIVEMETHOD><NATIVEMETHOD>OpeningBalance</NATIVEMETHOD><NATIVEMETHOD>ClosingBalance</NATIVEMETHOD></COLLECTION><SYSTEM TYPE="Formulae" NAME="FSPrimF">$Name = "Profit &amp; Loss A/c" OR $Name = "Difference in Opening Balances" OR $Name = "Diff. in Opening Balances"</SYSTEM>' $co) $StepSeconds
+if ($null -eq $txt) { Add-Log "Step 4b skipped: Profit & Loss A/c did not answer in $StepSeconds seconds. Surplus brought forward is not in the file." }
+elseif ($txt -match '<LINEERROR>') { Add-Log 'Step 4b skipped: TallyPrime refused the request. Surplus brought forward is not in the file.' }
+else { $k = 0
+  foreach ($l in (Read-Xml $txt).SelectNodes('//LEDGER')) {
+    $name = $l.GetAttribute('NAME'); if (-not $name) { $name = Node-Text $l 'NAME' }; if (-not $name) { continue }
+    $op = Split-Amount (Node-Text $l 'OPENINGBALANCE'); $cl = Split-Amount (Node-Text $l 'CLOSINGBALANCE')
+    $lines.Add('L|' + ($name -replace '\|', '/') + '||Primary|' + $op[0] + '|' + $op[1] + '|' + $cl[0] + '|' + $cl[1] + '|'); $k++
+  }
+  Add-Log "Step 4b ok: $k ledger(s) directly under Primary." }
 
 # step 5: stock (optional; a slow or missing answer does not spoil the ledger file)
 if (-not $NoStock) {

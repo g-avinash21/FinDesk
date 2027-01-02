@@ -56,7 +56,7 @@ function verifyAll(c, B) {
       eq('CMA liabilities add up to the Balance Sheet - ' + lb, S([a.capital, a.tl, a.od, a.unsecured, a.creditors, a.otherCL]), a.liab);
       eq('CMA assets add up to the Balance Sheet - ' + lb, S([a.fa, a.invest, a.loansAdv, a.debtors, a.stock, a.cash, a.bank]), a.assets);
       eq('Current assets - ' + lb, S([a.debtors, a.stock, a.cash, a.bank]), a.ca); eq('Current liabilities - ' + lb, S([a.creditors, a.otherCL, a.od]), a.cl);
-      let tp = Z; B.sch.forEach(({ l, s }) => { if (l.kind === 'OD' || i < (+l.fromYear || 0)) return; if (s.Y[i]) tp = tp.plus(b(s.Y[i].prin)); });
+      let tp = Z; B.sch.forEach(({ l, s }) => { if (l.kind === 'OD' || i < (+l.fromYear || 0)) return; if (s.Y[i]) tp = tp.plus(b(s.Y[i].prin)).minus(S(s.rows.filter(w => Math.floor(w.g / 12) === i).map(w => w.sub || 0))); });
       if (i > 0) B.Y[i].lines.filter(x => x.ro && x.sec === 'secured').forEach(x => { const p = B.Y[i - 1].lines.find(q => q.id === x.id); if (p) tp = tp.plus(mx(Z, b(p.amt).minus(b(x.amt)))); });
       eq('Term loan principal repaid - ' + lb, tp, a.tlPrin);
       const accr = b(a.np).minus(b(a.nonOp)).plus(b(a.dep)).plus(b(a.intTL)), svc = tp.plus(b(a.intTL)); eq('Cash accruals for debt service - ' + lb, accr, a.accr); eq('Debt service - ' + lb, svc, a.service);

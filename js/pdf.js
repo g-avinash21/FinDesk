@@ -6,7 +6,7 @@
 const PDFX = (() => {
   const PT = 0.75, SKIP = /^(BUTTON|SCRIPT|STYLE|DETAILS|TEXTAREA|NOSCRIPT)$/, BLOCK = /^(DIV|P|TABLE|UL|OL|LI|H1|H2|H3|H4|H5|SECTION|svg|HEADER|FOOTER|PRE|LABEL)$/;
   const cs = el => getComputedStyle(el), px = v => parseFloat(v) || 0;
-  const hidden = el => el.nodeType === 1 && (SKIP.test(el.tagName) || el.classList.contains('no-print') || el.classList.contains('badge') || el.classList.contains('flash') || el.classList.contains('wmk') || (el.tagName === 'INPUT' && /checkbox|radio|file|hidden/.test(el.type)));
+  const hidden = el => el.nodeType === 1 && (SKIP.test(el.tagName) || el.classList.contains('no-print') || el.classList.contains('badge') || el.classList.contains('flash') || el.classList.contains('wmk') || el.classList.contains('sg') || (el.tagName === 'INPUT' && /checkbox|radio|file|hidden/.test(el.type)));
   const isBlock = el => el.nodeType === 1 && (BLOCK.test(el.tagName) || /^(block|grid|flex|table|list-item)$/.test(cs(el).display)) && el.tagName !== 'INPUT' && el.tagName !== 'SELECT';
   let TSEQ = 0, BRK = null; /* tables are numbered in order; BRK says after which rows a page ends, so the table is closed with a line there and opened with one on the next page */
   const tidy = s => s.replace(/ /g, ' ');

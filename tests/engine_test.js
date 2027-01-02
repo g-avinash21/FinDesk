@@ -1,0 +1,80 @@
+/* node tests/engine_test.js : books, projections, loans, schemes and the stress test. Made-up figures only. */
+'use strict';
+const { load, same, ok, done } = require('./load.js'), { ev, w } = load();
+const calc = c => { w.__c = c; ev('DB.clients=[__c];DB.cur=__c.id;B=buildYears(__c);B.audit=audit(__c,B)'); return ev('B'); };
+const ag = i => ev('agg(B,' + i + ')'), titles = () => ev('B.audit.filter(x=>x.sev==="warn"||x.sev==="err").map(x=>x.t+" | "+x.d)'), fails = () => ev('verifyAll(C(),B).fails.length');
+const man = o => { w.__o = o = Object.assign({ il: 'Interest on Term Loan' }, o); const c = ev("newClient({id:'x1',name:'Made Up',activity:'hardware store',mode:'manual',baseKind:__o.kind||'Actual',statusHint:__o.st||'proprietorship',fy:'2025-26'})"); c.assum.years = 3; if (o.plug) c.assum.plug = o.plug; let n = 0;
+  const A = (sec, label, amt) => { w.__l = [sec, label]; c.base.lines.push({ id: 'm' + n++, sec, label, amt, key: ev('keyOf(...__l)'), src: 'manual' }); };
+  A('sales', 'Sales', 6000000); A('openStock', 'Opening Stock', 600000); A('closeStock', 'Closing Stock', 700000); A('purchases', 'Purchases', o.pur || 5000000); A('indirect', 'Salaries', 300000); A('indirect', o.il, 110000); A('secured', 'Term Loan - Made Up Bank', 1000000); A('curLiab', 'Sundry Creditors', 400000); A('debtors', 'Sundry Debtors', 500000); A('bank', 'Bank', 200000); A('cash', 'Cash', 30000);
+  c.base.fa = o.fa || [{ name: 'Plant & Machinery', rate: 15, open: 1500000, add1: 0, add2: 0, del: 0 }]; c.base.cap = { open: 0, add: 0, draw: 200000 }; if (o.f) o.f(c);
+  w.__s = JSON.parse(JSON.stringify(c)); w.__s.assum.years = 0; w.__s.loans = []; const d = ev('buildYears(__s).Y[0].r.diff'); if (c.base.partners.length) { c.base.partners[0].curOpen = -d / 2; c.base.partners[1].curOpen = -d / 2; } else c.base.cap.open = -d; return c; };
+const pm = (c, m) => { c.assum.provMonths = m; return c; };
+/* the months gone must not depend on the day the test is run */
+ev('provDone = () => 11');
+
+/* ---- interest on a bank loan is term loan interest, and is counted once ---- */
+[['Interest on Bank Loan', 'intLoan'], ['Interest on Term Loan', 'intLoan'], ['Interest on Loan - Modern Finance', 'intLoan'], ['Bank Loan Interest', 'intLoan'], ['Interest on Vehicle Finance', 'intLoan'], ['Interest on OD', 'intOD'], ['Interest on Cash Credit', 'intOD'], ['Interest on OD Loan', 'intOD'], ['Interest on HDFC Bank CC', 'intOD'], ['Interest paid to Bank', 'intOD']].forEach(([l, k]) => { w.__l = l; same('head of "' + l + '"', ev("keyOf('indirect',__l)"), k); });
+{ const rows = []; for (const il of ['Interest on Term Loan', 'Interest on Bank Loan', 'Interest paid to Bank']) { calc(man({ il })); rows.push([0, 1].map(i => { const a = ag(i); return [a.intTL, a.intOD, a.indEx, a.pbdit].join('/'); })); same(il + ': interest, profit and depreciation add up in 2026-27', ag(1).pbdit, ag(1).np + ag(1).dep + 99000); } same('the name of the bank changes nothing', rows[1], rows[0]); same('no OD interest', ag(1).intOD, 0); }
+{ const c = man({ il: 'Interest on Bank Loan' }); c.base.lines.find(l => /Interest/.test(l.label)).key = 'intOD'; calc(c); same('books saved earlier are read right', [ag(0).intTL, ag(0).intOD], [110000, 0]);
+  c.loans = [{ id: 'L', name: 'Term Loan (bank)', kind: 'TL', amount: 1000000, rate: 11, months: 60, morat: 0, fromYear: 1, startMonth: 0, link: 'm6' }]; const B = calc(c); same('linked loan: the book line of interest is dropped', B.Y[1].lines.filter(l => /interest/i.test(l.label)).length, 1); }
+
+/* ---- the months gone of the provisional year ---- */
+const dep9 = () => ev('B.part.r.dep'), cap = (c, v, head) => { c.assum.capex = [v]; if (head) c.assum.capexHead = head; return c; };
+calc(pm(cap(man(), 1000000), 9)); same('new machine, 9 months: depreciation', dep9(), Math.round((1275000 + 1000000) * .15 * .75), 1);
+calc(pm(cap(man(), 1000000, 'Computers & Software'), 9)); same('new computers, 9 months: depreciation', ev("B.part.r.fa.rows.find(x=>/Computer/.test(x.name)).dep"), 300000);
+{ const B = calc(pm(man(), 9)); ok('9 months: profit not below 9/12 of the year', B.part.r.np >= Math.round(B.Y[1].r.np * .75 / 10) * 10 - 10); ok('9 months tally', Math.abs(B.part.r.diff) < 0.5); }
+{ const tl = (m, k) => { const c = pm(cap(man(), 1000000), 9); c.loans = [{ id: 'schTL', name: 'New Loan', kind: 'TL', amount: 750000, rate: 12, months: 60, morat: 0, fromYear: 1, startMonth: m, subsidy: 0 }]; if (k) Object.assign(c.loans[0], k); return calc(c); }, L = (B, p) => { const l = B.part.lines.find(x => x.id === p + ':schTL'); return l ? l.amt : 0; };
+  let B = tl(9); same('loan from January is not in the December Balance Sheet', [L(B, 'loan'), L(B, 'int')], [0, 0]); same('nor is the machine it buys', B.part.r.fa.rows[0].add1 + B.part.r.fa.rows[0].add2, 0); same('machine from January: half rate in the year', B.Y[1].r.fa.rows[0].dep, 1275000 * .15 + 75000); same('double check', fails(), 0);
+  B = tl(6); /* October to December by hand: 750000 at 1% a month, EMI 16683 */ let bal = 750000, it = 0; for (let i = 0; i < 3; i++) { const x = Math.round(bal * .01); it += x; bal -= 16683 - x; } same('loan from October: three months of the schedule', [L(B, 'int'), L(B, 'loan')], [it, bal]); same('machine from October: full rate', B.Y[1].r.fa.rows[0].dep, 2275000 * .15);
+  B = tl(9, { subsidy: 100000 }); same('subsidy of a loan not yet taken is not shown', B.part.lines.filter(l => /^sub/.test(l.key || '')).length, 0); B = tl(0); same('loan from April: nine months', L(B, 'int'), ev("sum(B.sch[0].s.rows.slice(0,9).map(r=>r.int))")); ok('tallies', Math.abs(B.part.r.diff) < 0.5); }
+
+/* ---- drawings of a firm as the balancing figure ---- */
+{ const B = calc(man({ st: 'partnership', plug: 'draw', f: c => { c.base.partners = ['A', 'B'].map(name => ({ name, ratio: 50, fixed: 0, curOpen: 0, add: 0, draw: 100000, intRate: 0, rem: 0 })); c.loans = [{ id: 'L', name: 'Big Loan', kind: 'TL', amount: 4000000, rate: 10, months: 84, morat: 0, fromYear: 1, startMonth: 0 }]; } })); ok('drawings never exceed the capital there is', B.Y.every(y => y.r.capitalTotal >= -0.5)); ok('and every year tallies', B.Y.every(y => Math.abs(y.r.diff) < 0.5)); }
+
+/* ---- an asset sold for more than its block ---- */
+{ calc(man({ fa: [{ name: 'Plant & Machinery', rate: 15, open: 1500000, add1: 0, add2: 0, del: 0 }, { name: 'Motor Vehicles', rate: 15, open: 300000, add1: 0, add2: 0, del: 500000 }] })); const t = titles().find(x => /^Deletions are more than the block - Motor Vehicles/.test(x)); ok('a block below nil is an error', t && /2,00,000/.test(t) && /Sec 50, Income-tax Act 1961/.test(t)); }
+
+/* ---- opening capital typed too small ---- */
+{ const c = ev("newClient({id:'aop',name:'Made Up Association',activity:'apartment association',statusOv:'aop',baseKind:'Actual'})"); c.synth.a.sales = 2000000; c.synth.a.fixedAssets = 500000; c.synth.ov = { capOpen: 10000, cash: 5000 }; const B = calc(c); ok('an association never has negative drawings', B.Y[0].r.draw >= 0); ok('the money brought in is said', titles().some(x => /^Capital brought in to meet a cash shortfall/.test(x))); ok('tallies', Math.abs(B.Y[0].r.diff) < 0.5); }
+
+/* ---- the band of rule 8 stays, and the fall is explained ---- */
+{ const B = calc(man({ kind: 'Estimated', pur: 4600000 })); ok('profit is still held to the band', B.Y[1].r.np / B.Y[1].r.revenue <= .1001); const t = titles().find(x => /^Net profit falls/.test(x)); ok('the fall is said, with the reason', t && /marked Estimated/.test(t) && /8% to 10%/.test(t)); calc(man({ pur: 4600000 })); ok('no such warning for actual books', !titles().some(x => /^Net profit falls/.test(x))); }
+
+/* ---- PMEGP: ceiling, and the subsidy set off ---- */
+const pmegp = (act, cost, o) => { w.__o = [act, cost, o || {}]; return ev("(()=>{const [a,x,o]=__o,c=newClient({id:'pm',name:'Made Up Unit',activity:a,fy:'2025-26',baseKind:'Estimated'});c.synth.a.sales=Math.round(x*1.5);const p=projDefaults(c);Object.assign(p,{bizMode:'new',facility:'TL',scheme:'pmegp',cat:'general',area:'urban',rate:11,months:60},o);p.cost=[{item:'Plant & Machinery',amt:x,type:'fixed'}];c.assum.noProv=true;applyScheme(c);return c})()"); };
+for (const [act, want] of [['hardware shop', 300000], ['beauty parlour', 300000], ['restaurant', 300000], ['brick manufacturing', 600000]]) { calc(pmegp(act, 4000000)); const m = ev('meansOfFinance(C(),B)'); same('PMEGP subsidy on 40 lakh, ' + act, m.subsidy, want); same('ceiling is said, ' + act, m.notes.some(x => /ceiling/.test(x)), want === 300000); }
+{ const c = pmegp('beauty parlour', 2000000, { cat: 'special', area: 'rural', months: 84 }); c.assum.years = 6; calc(c); const S = "B.sch.find(x=>x.l.id==='schTL').s.Y", k = ev(S + '.findIndex(y=>y.sub>0)'), a = ag(k), yy = ev(S + '[' + k + ']'); same('subsidy set off', yy.sub, 700000); same('it is not an instalment', a.tlPrin, yy.prin - 700000); same('nor due within one year, the year before', ag(k - 1).cmNext, yy.prin - 700000); same('DSCR of that year', a.dscr, (a.np + a.dep + a.intTL) / (yy.prin - 700000 + yy.int)); same('double check', fails(), 0); }
+
+/* ---- stress test ---- */
+{ let worse = 0, base = 0, n = 0; const acts = ['Hardware shop', 'Flour mill', 'Mobile repair service', 'Dental clinic', 'Garment manufacturing', 'Kirana store', 'Goods transport'];
+  for (let t = 0; t < 42; t++) { w.__o = { t, S: 2e6 + t * 731357 % 2e7, act: acts[t % 7], st: t % 4 === 1 ? 'partnership' : 'proprietorship' };
+    const r = ev("(()=>{const o=__o,c=newClient({name:'X'+o.t,id:'x'+o.t,activity:o.act,fy:'2025-26',statusHint:o.st});c.ezMade=true;c.synth.a.sales=Math.round(o.S);c.synth.a.npAmt=Math.round(o.S*.09);c.synth.a.fixedAssets=Math.round(o.S*.15);Object.assign(ezOf(c),{biz:'run',scheme:'general',tl:Math.round(o.S*.1),limit:o.t%3?0:o.S*.1,yrs:3+o.t%5});projDefaults(c);if(o.t%2)c.assum.gp=20;ezApply(c);DB.clients=[c];DB.cur=c.id;B=buildYears(c);return {s:stress(c),d:dscrSet(B),np:agg(B,1).np,irr:cashSeries(c,B).irr}})()");
+    const b = r.s[0]; n++; if (Math.abs(b.minDscr - r.d.min) < 1e-9 && Math.abs(b.avgDscr - r.d.avg) < 1e-9 && b.np === r.np && Math.abs(b.irr - r.irr) < 1e-9) base++; r.s.slice(1).forEach(x => { if (x.minDscr > b.minDscr + 1e-9 || x.avgDscr > b.avgDscr + 1e-9 || x.np > b.np || x.irr > b.irr + 1e-9) worse++; }); }
+  same('stress: the base row is the projection itself', base, n); same('stress: no shock reads better than the base', worse, 0); }
+
+/* ---- payback, NPV and IRR start after the base year ---- */
+{ const c = cap(man(), 400000); c.loans = [{ id: 'schTL', name: 'New Loan', kind: 'TL', amount: 300000, rate: 12, months: 48, morat: 0, fromYear: 1, startMonth: 0 }]; w.__c = c; ev("projDefaults(__c).cost=[{item:'Machine',amt:400000,type:'fixed'}]"); calc(c); let q = ev('cashSeries(C(),B)'); same('running unit: first return is the year after the base year', q.yrs[0].label, '2026-27'); ok('and it is marked as the whole unit\'s earnings', q.whole); ok('figures stay', q.irr != null && q.npv != null && q.payback != null);
+  const s = ev("newClient({id:'sy',name:'Made Up',activity:'hardware shop',baseKind:'Estimated'})"); s.synth.a.sales = 5000000; s.loans = JSON.parse(JSON.stringify(c.loans)); s.proj = JSON.parse(JSON.stringify(c.proj)); s.assum.capex = [400000]; s.assum.disc = 7; calc(s); same('the same for an estimated base year', ev('cashSeries(C(),B).yrs[0].label'), '2026-27'); const h = ev('vDpr(C())'); ok('report says whose earnings they are', /earnings of the whole unit, not only of the new asset/.test(h)); ok('discount rate prints cleanly', /at 7%/.test(h) && !/\.0000000/.test(h));
+  calc(pmegp('brick manufacturing', 2000000)); q = ev('cashSeries(C(),B)'); same('new unit: its first year counts', [q.yrs[0].label, !!q.whole], ['2025-26', false]); }
+
+/* ---- Optimise lists all it moves ---- */
+{ let hidden = 0, undone = 0, n = 0; for (let t = 0; t < 40; t++) { w.__o = { t, S: 2e6 + t * 731357 % 2e7 };
+    const r = ev("(()=>{const o=__o,c=newClient({name:'X'+o.t,id:'x'+o.t,activity:['Hardware shop','Flour mill','Kirana store','Garment manufacturing'][o.t%4],fy:'2025-26'});c.ezMade=true;c.synth.a.sales=Math.round(o.S);c.synth.a.npAmt=Math.round(o.S*(.05+.01*(o.t%5)));c.synth.a.fixedAssets=Math.round(o.S*.15);if(o.t%2)c.synth.a.drawPct=85;Object.assign(ezOf(c),{biz:'run',scheme:'general',tl:Math.round(o.S*(.1+.08*(o.t%5))),limit:0,yrs:3+o.t%5});projDefaults(c);c.assum.years=5;ezApply(c);const f=()=>{const b=buildYears(c);return b.Y.slice(1).map((y,i)=>[agg(b,i+1).np,agg(b,i+1).draw])},a=f();B=buildYears(c);const d0=c.assum.drawPct,q=optimize(c),d1=c.assum.drawPct;if(q.undo)optRestore(c,q.undo);return {a,moved:d0!==d1,z:f(),d:q.diffs.map(x=>x.what)}})()");
+    if (!r.d.length) continue; n++; if (r.moved !== r.d.some(x => /Drawings/.test(x))) hidden++; if (JSON.stringify(r.a) !== JSON.stringify(r.z)) undone++; }
+  ok('Optimise moved something in some of the cases', n > 5); same('Optimise: drawings are never changed without being listed', hidden, 0); same('Optimise: undo gives the old figures', undone, 0); }
+
+/* ---- the activity decides the trade; a client saved earlier keeps the one it had ---- */
+{ const id = (name, activity, old) => { w.__o = { name, activity }; if (old) w.__o.indAct = undefined; return ev('getInd(newClient(__o)).id'); };
+  [['Made Up Enterprises', 'goods transport'], ['Made Up Enterprises', 'dental clinic'], ['Made Up Traders', 'gym'], ['Made Up Stores', 'restaurant']].forEach(([n, a]) => same('trade of "' + n + '", ' + a, id(n, a), id('Plain', a))); ok('with no activity the name is read', id('Plain Flour Mill', '') !== id('Plain', '')); ok('a client saved earlier keeps its trade', id('Made Up Enterprises', 'goods transport', 1) !== id('Plain', 'goods transport')); }
+
+/* ---- wording of the Project report ---- */
+{ const rep = o => { w.__o = o; ev("DB.clients=[];DB.cur=null;ACT.ezNewClient();{const c=C(),k=__o;c.name='Made Up Unit';c.activity=k.act;const e=ezOf(c);faSync(c);if(k.biz==='new'){B=buildYears(c);ACT.ezBiz('new')}c.synth.a.sales=k.sales;if(k.np)c.synth.a.npAmt=k.np;const p=projDefaults(c);p.rate=10.5;p.wcRate=11;if(k.tl)e.tl=k.tl;if(k.limit)e.limit=k.limit;if(k.use)e.use=k.use;if(k.fa)k.fa.forEach((v,i)=>{e.fa[i]=v});(k.old||[]).forEach(x=>e.old.push({name:x[0],os:x[1],rate:x[2],left:x[3]}));B=buildYears(c);ezApply(c);faSync(c);B=buildYears(c);B.audit=audit(c,B)}"); return ev('vDpr(C())').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); };
+  let t = rep({ act: 'goods transport', sales: 6400000, np: 700000, tl: 2500000, old: [['Vehicle loan', 345670, 9.5, 28]] }); ok('rate of the loan asked for, not of the running loan', /Interest on the term loan at 10\.5%/.test(t) && !/term loan at 9\.5%/.test(t)); ok('margin in two decimals at most', !/\d\.\d{5,}/.test(t)); ok('the movement of overheads is stated', /overheads as projected move by/.test(t));
+  t = rep({ act: 'medical shop', sales: 5200000, np: 450000, limit: 800000 }); ok('no term loan is named when only a limit is asked for', !/Interest on the term loan at/.test(t) && /Interest on the working capital limit at 11%/.test(t));
+  t = rep({ act: 'poultry farm', sales: 6500000, np: 580000, tl: 700000, use: 'wc' }); ok('working funds are not called fixed capital', /working funds for the business/.test(t) && !/is fixed capital/.test(t) && !/assets created out of the term loan/.test(t));
+  t = rep({ act: 'hotel and restaurant', sales: 7200000, np: 840000, tl: 1500000 }); ok('a restaurant is not worded as a factory', !/manufacturing or processing unit|institutional buyers/.test(t));
+  t = rep({ act: 'paper cup manufacturing', biz: 'new', sales: 4800000, fa: [0, 0, 1200000] }); ok('a new unit: the first year typed is the one quoted', /(turnover|sales)[^.]{0,80}₹ 48,00,000/i.test(t)); }
+
+/* ---- the three samples stay Ready, without a warning ---- */
+for (const k of [1, 2, 3]) { calc(ev('sample(' + k + ')')); ok('sample ' + k + ' is Ready', /^Ready/.test(ev('bankCheck(C(),B).verdict'))); same('sample ' + k + ': no warnings', titles(), []); same('sample ' + k + ': double check', fails(), 0); }
+done('engine');

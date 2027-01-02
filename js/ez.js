@@ -44,7 +44,7 @@ function ezApply(c) { const e = ezOf(c), p = projDefaults(c), A = c.assum, T = M
   if (!T && !L) { if (e.made) { p.cost = null; delete p.marginPct; e.made = 0; } return cover(); }
   const F = T ? (wcUse ? T : Math.max(T, ez10(+e.capex > 0 ? e.capex : T / (1 - SCHEMES.general.margin / 100)))) : 0, mg = T ? (1 - T / F) * 100 : SCHEMES.general.margin; /* the margin is what the promoter puts in over the loan asked for */
   p.bizMode = 'existing'; p.scheme = 'general'; p.facility = T && L ? 'COMP' : T ? 'TL' : 'WC'; p.marginPct = mg;
-  p.cost = (T ? [{ item: purpose ? purpose.charAt(0).toUpperCase() + purpose.slice(1) : wcUse ? 'Working funds for the business' : e.head || 'Proposed additions to fixed assets', amt: F, type: 'fixed' }] : []).concat(L ? [{ item: 'Working capital requirement', amt: ez10(L / (1 - mg / 100)), type: 'wc' }] : []);
+  p.cost = (T ? [{ item: purpose ? purpose.charAt(0).toUpperCase() + purpose.slice(1) : wcUse ? 'Working funds for the business' : e.head || 'Proposed additions to fixed assets', amt: F, type: wcUse ? 'funds' : 'fixed' }] : []).concat(L ? [{ item: 'Working capital requirement', amt: ez10(L / (1 - mg / 100)), type: 'wc' }] : []);
   if (T) { c.loans.push({ id: 'schTL', name: 'Term Loan', kind: 'TL', amount: T, rate: +p.rate || 0, months: +p.months || 60, morat: +p.morat || 0, fromYear: 1, startMonth: 0, subsidy: 0, cgFee: 0 }); A.capex[0] = wcUse ? 0 : F; if (!wcUse && e.head) A.capexHead = e.head; e.cx = 1; }
   if (L) c.loans.push({ id: 'schWC', name: 'Working Capital Limit (CC / OD)', kind: 'OD', amount: L, rate: +p.wcRate || 0, fromYear: e.run === 'run' ? 0 : 1, startMonth: 0, cgFee: 0 });
   e.made = 1; return cover(); }
